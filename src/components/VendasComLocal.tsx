@@ -29,6 +29,7 @@ export default function VendasComLocal({
   const [saving,setSaving]=useState(false);
   const [action, setAction] = useState<{ sale: Sale; mode: string } | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const detailSale = vendas.find(sale => sale.id === detailId);
   const [filters, setFilters] = useState({ inicio: "", fim: "", categoria: "", produto: "", local: "", vendedor: "" });
   const updateFilter = (event: ChangeEvent) => setFilters(current => ({ ...current, [event.target.name ?? ""]: event.target.value }));
@@ -43,6 +44,15 @@ export default function VendasComLocal({
     (!filters.local || sale.local_estoque_id === filters.local) &&
     (!filters.vendedor || (filters.vendedor === "sem-vendedor" ? !sale.vendedor_id : sale.vendedor_id === filters.vendedor))
   );
+  const selectedSales = filteredSales.filter(sale => selectedIds.has(sale.id));
+  const allSelected = filteredSales.length > 0 && selectedSales.length === filteredSales.length;
+  function selectSale(id: string, checked: boolean) {
+    setSelectedIds(current => {
+      const next = new Set(current);
+      if (checked) next.add(id); else next.delete(id);
+      return next;
+    });
+  }
   const [form, setForm] = useState({
     data_recebimento: "", pago: "false", caixa: "",
     material_id: "",
@@ -197,17 +207,25 @@ export default function VendasComLocal({
         </div>
         {invalidPeriod && <p className="negative" role="alert">A data inicial deve ser anterior ou igual à data final.</p>}
         <section className="sales-summary" aria-labelledby="sales-summary-title">
-          <div className="sales-summary-heading"><h3 id="sales-summary-title">Resumo das vendas</h3><span>Conforme os filtros selecionados</span></div>
+          <div className="sales-summary-heading"><h3 id="sales-summary-title">Resumo das vendas</h3><span>{selectedSales.length} vendas selecionadas</span></div>
           <dl className="sales-summary-metrics">
-            <div><dt>Total das vendas</dt><dd>{fmtMoney(filteredSales.reduce((total, sale) => total + saleTotal(sale), 0))}</dd><span>Inclui vendas pagas e pendentes</span></div>
-            <div><dt>Custo dos produtos</dt><dd>{fmtMoney(salesCostTotal(filteredSales))}</dd><span>Baseado no custo de produção atual</span></div>
+            <div><dt>Total das vendas</dt><dd>{fmtMoney(selectedSales.reduce((total, sale) => total + saleTotal(sale), 0))}</dd><span>Inclui vendas pagas e pendentes</span></div>
+            <div><dt>Custo dos produtos</dt><dd>{fmtMoney(salesCostTotal(selectedSales))}</dd><span>Baseado no custo de produção atual</span></div>
           </dl>
           <p className="sales-cost-note">Vendas devolvidas não entram nos totais. Para Bonecos, a referência de transferência na tabela usa o custo registrado na venda.</p>
         </section>
         <DataTable
-          heads={["Data", "Produto", "Qtd.", "Total", "Caixa", "Pagamento", "Status", "Ações"]}
+          heads={[<input type="checkbox" aria-label="Selecionar todas as vendas filtradas" checked={allSelected} disabled={!filteredSales.length} ref={element => { if (element) element.indeterminate = selectedSales.length > 0 && !allSelected; }} onChange={e => {
+            const checked = e.target.checked;
+            setSelectedIds(current => {
+              const next = new Set(current);
+              filteredSales.forEach(sale => { if (checked) next.add(sale.id); else next.delete(sale.id); });
+              return next;
+            });
+          }} />, "Data", "Produto", "Qtd.", "Total", "Caixa", "Pagamento", "Status", "Ações"]}
           rows={filteredSales.map((item) => (
             <tr key={item.id}>
+              <td><input type="checkbox" aria-label={`Selecionar venda de ${item.materiais?.nome || 'produto'} em ${new Date(item.data + 'T12:00:00').toLocaleDateString('pt-BR')}`} checked={selectedIds.has(item.id)} onChange={e => selectSale(item.id, e.target.checked)} /></td>
               <td>
                 {new Date(item.data + "T12:00:00").toLocaleDateString("pt-BR")}
               </td>

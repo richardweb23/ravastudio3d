@@ -1,7 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
 
 interface TableProps {
-  heads: string[];
+  heads: ReactNode[];
   rows: ReactElement<{ children?: ReactNode }>[];
   empty?: string;
   pageSize?: number;
