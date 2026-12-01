@@ -1,3 +1,4 @@
+import ProductLabel from "./ProductLabel";
 import type { AdminData, Sale } from "../adminTypes";
 import { useEffect, useRef } from 'react';
 import { formatMoney, formatNumber } from '../lib/formatters.js';
@@ -20,7 +21,7 @@ export default function VendaDetalhesModal({ sale, locais, onEditBox, onClose }:
   const payment = sale.pedido_id ? sale.pagamento_pedido || 'pendente' : sale.pago ? 'pago' : 'pendente';
   return <dialog ref={dialog} className="panel modal-card order-details-dialog sale-details-dialog" aria-labelledby="sale-details-title" onCancel={event => { event.preventDefault(); onClose(); }}>
     <div className="order-dialog-layout">
-      <div className="modal-heading"><div><h2 id="sale-details-title">Detalhes da venda</h2><p>{sale.materiais?.nome || 'Produto'}</p></div><button autoFocus type="button" className="close-modal" aria-label="Fechar detalhes" onClick={onClose}>×</button></div>
+      <div className="modal-heading"><div><h2 id="sale-details-title">Detalhes da venda</h2><p><ProductLabel productId={sale.material_id}>{sale.materiais?.nome || 'Produto'}</ProductLabel></p></div><button autoFocus type="button" className="close-modal" aria-label="Fechar detalhes" onClick={onClose}>×</button></div>
       <div className="order-dialog-body">
         <section className="sale-details-section"><h3>Venda</h3><dl className="sale-details-grid">
           <div><dt>Data da venda</dt><dd>{dateLabel(sale.data)}</dd></div>

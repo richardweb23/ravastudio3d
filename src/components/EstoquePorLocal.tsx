@@ -1,3 +1,4 @@
+import ProductLabel from "./ProductLabel";
 import type { AdminData } from "../adminTypes";
 import SearchSelect from './SearchSelect.tsx';
 import ProductSearchSelect from "./ProductSearchSelect.tsx";
@@ -91,7 +92,7 @@ export default function EstoquePorLocal({ materiais, locais, estoqueLocal }: Pic
           heads={["Produto", "Local atual", "Tipo", "Quantidade"]}
           rows={rows.map((item) => (
             <tr key={`${item.material_id}-${item.local_id}`}>
-              <td><strong>{item.material.nome}</strong></td>
+              <td><ProductLabel productId={item.material.id}><strong>{item.material.nome}</strong></ProductLabel></td>
               <td>{item.local?.nome || item.locais_estoque?.nome || "—"}</td>
               <td>{item.local?.tipo || item.locais_estoque?.tipo || "—"}</td>
               <td>{formatNumber(item.quantidade)}</td>

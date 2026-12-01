@@ -6,6 +6,7 @@ import { loadAllTableRows } from "./services/tableRows.js";
 import useCaixaPedido from "./hooks/useCaixaPedido.js";
 import CaixaPedidoModal from "./components/CaixaPedidoModal.tsx";
 import { loadSales } from "./services/vendas.js";
+import { ProductImagesContext, productThumbnails } from "./lib/productThumbnails";
 /* eslint-disable react-hooks/set-state-in-effect */
 import { useCallback, useEffect, useRef, useState } from "react";
 import logo from "../logo.svg";
@@ -110,6 +111,7 @@ export default function AdminApp() {
   const [taskError, setTaskError] = useState<unknown>(null);
   const [notice, setNotice] = useState<{ message: string; type: string } | null>(null);
   const [financeRevision, setFinanceRevision] = useState(0);
+  const [productImages, setProductImages] = useState<Record<string, string>>({});
   const refreshPayablesAlert = useCallback(() => setFinanceRevision(value => value + 1), []);
   const [data, setData] = useState<AdminData>({
     subtarefas: [], materiais: [], compras: [], vendas: [], pedidos: [], pedidoItens: [],
@@ -158,8 +160,11 @@ export default function AdminApp() {
       loadAllTableRows(supabase.from("locais_estoque").select("*").order("nome")),
       loadAllTableRows(supabase.from("vendedores").select("*").order("nome")),
       loadAllTableRows(supabase.from("estoque_por_local").select("*, locais_estoque(nome, tipo)"), ["material_id", "local_id"]),
+      loadAllTableRows(supabase.from("catalogo_imagens").select("id,material_id,estado,ordem,miniatura").eq("estado", "pronta")),
     ]);
-    const firstError = results.find((result) => result.error)?.error;
+    const imageResult = results[10];
+    if (!imageResult.error) setProductImages(productThumbnails(imageResult.data || []));
+    const firstError = results.slice(0, 10).find((result) => result.error)?.error;
     if (firstError) show(firstError.message, "error");
     else {
       const [subtarefas, materiais, compras, vendas, pedidos, pedidoItens, pagamentos, locais, vendedores, estoqueLocal] = results;
@@ -515,11 +520,11 @@ export default function AdminApp() {
           <button className="logout" onClick={() => requireSupabase().auth.signOut()}>Sair</button>
         </div>
       </aside>
-      <main className="content">
+      <ProductImagesContext.Provider value={{ images: productImages, update: setProductImages }}><main className="content">
         <PreviousMonthPayablesAlert key={profile.id} page={page} revision={financeRevision} />
         {notice && <div className={`notice ${notice.type}`} role="status">{notice.message}</div>}
         {loading ? <div className="loading">Atualizando dados…</div> : detailRoute ? <LocalDetails key={page} {...detailRoute} onNavigate={navigate} onSaved={() => refresh(true)} show={show} /> : pages[page] || pages.dashboard}
-      </main>
+      </main></ProductImagesContext.Provider>
     </div>
     {boardUpdating && (
       <div className="board-update-overlay" role="status" aria-live="polite">

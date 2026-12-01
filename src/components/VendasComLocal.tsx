@@ -1,3 +1,4 @@
+import ProductLabel from "./ProductLabel";
 import type { AdminData, Show, Sale, ChangeEvent } from "../adminTypes";
 const paymentLabels: Record<string, string> = { pago: "Pago", parcial: "Parcial", pendente: "Pendente" };
 import SearchSelect from './SearchSelect.tsx';
@@ -229,7 +230,7 @@ export default function VendasComLocal({
               <td>
                 {new Date(item.data + "T12:00:00").toLocaleDateString("pt-BR")}
               </td>
-              <td className="sale-product"><strong>{item.materiais?.nome || 'Produto'}</strong><small>{saleProductCategory(item)}</small>{item.caixa === 'Bonecos' && <small>{bonecosTransferCost(item) ? `Referência materiais: ${fmtMoney(bonecosTransferCost(item)?.total)}${item.devolvida_em ? ' · ajuste manual' : ''}` : 'Custo histórico indisponível'}</small>}</td>
+              <td className="sale-product"><ProductLabel productId={item.material_id}><strong>{item.materiais?.nome || 'Produto'}</strong></ProductLabel><small>{saleProductCategory(item)}</small>{item.caixa === 'Bonecos' && <small>{bonecosTransferCost(item) ? `Referência materiais: ${fmtMoney(bonecosTransferCost(item)?.total)}${item.devolvida_em ? ' · ajuste manual' : ''}` : 'Custo histórico indisponível'}</small>}</td>
               <td className="sale-number">{fmtNumber(item.quantidade)}</td>
               <td className="sale-number">
                 {fmtMoney(

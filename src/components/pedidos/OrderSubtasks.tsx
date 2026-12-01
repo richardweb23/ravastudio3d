@@ -1,3 +1,4 @@
+import ProductLabel from "../ProductLabel";
 import type { Order, OrderItem, Subtask } from "../../adminTypes";
 import { errorMessage } from "../../adminTypes";
 import { formatNumber } from "../../lib/formatters.js";
@@ -30,7 +31,7 @@ export default function OrderSubtasks({ order, tasks = [], items, onChange, edit
       <div className="board-expanded-heading"><h4>Itens do pedido</h4><span>{items.length}</span></div>
       {items.length ? <ul>{items.map(item => <li key={item.id}>
         <span className="board-item-quantity">{formatNumber(item.quantidade)}×</span>
-        <span className="board-item-info"><strong>{item.materiais?.nome || 'Produto'}</strong>{item.subtitulo && <small>{item.subtitulo}</small>}<small className={item.concluido ? 'board-item-done' : 'board-item-pending'}>{item.concluido ? 'Concluído' : 'Pendente'}</small></span>
+        <span className="board-item-info"><ProductLabel productId={item.material_id}><strong>{item.materiais?.nome || 'Produto'}</strong></ProductLabel>{item.subtitulo && <small>{item.subtitulo}</small>}<small className={item.concluido ? 'board-item-done' : 'board-item-pending'}>{item.concluido ? 'Concluído' : 'Pendente'}</small></span>
       </li>)}</ul> : <p>Nenhum item neste pedido.</p>}
       <div className="board-expanded-heading"><h4>Subtarefas</h4><span>{tasks.filter(task => task.concluido).length}/{tasks.length}</span></div>
     </div>}

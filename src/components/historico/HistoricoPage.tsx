@@ -1,3 +1,4 @@
+import ProductLabel from "../ProductLabel";
 import type { AdminData, Sale } from "../../adminTypes";
 import SearchSelect from '../SearchSelect.tsx';
 import ProductSearchSelect from "../ProductSearchSelect.tsx";
@@ -126,13 +127,13 @@ export default function HistoricoPage({
                       : "—"}
                   </td>
                   <td>
-                    <strong>
+                    <ProductLabel productId={sale.material_id}><strong>
                       {sale.materiais?.nome ||
                         materiais.find(
                           (material) => material.id === sale.material_id,
                         )?.nome ||
                         "Produto removido"}
-                    </strong>
+                    </strong></ProductLabel>
                   </td>
                   <td>
                     {sale.vendedores?.nome ||

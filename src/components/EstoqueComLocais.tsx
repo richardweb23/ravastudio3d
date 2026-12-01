@@ -1,3 +1,4 @@
+import ProductLabel from "./ProductLabel";
 import type { AdminData, Show } from "../adminTypes";
 import SearchSelect from './SearchSelect.tsx';
 import { useRef, useState } from "react";
@@ -63,7 +64,7 @@ export default function EstoqueComLocais({ materiais, locais, estoqueLocal, onSa
           rows={visibleProducts.map((item) => (
             <tr key={item.id}>
               <td>
-                <strong>{item.nome}</strong>
+                <ProductLabel productId={item.id}><strong>{item.nome}</strong></ProductLabel>
                 {item.codigo != null && <small style={{ display: "block", marginTop: 6 }}>Código {String(item.codigo).padStart(3, "0")} · <a href={`?produto=${encodeURIComponent(item.id)}#/catalogo`}>Editar catálogo</a></small>}
               </td>
               <td>{item.categoria || "Rivoxel"}</td>

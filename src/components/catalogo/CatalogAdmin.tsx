@@ -1,9 +1,10 @@
+import { ProductImagesContext, productThumbnails } from "../../lib/productThumbnails";
 import type { AdminData, Show } from "../../adminTypes";
 import { errorMessage } from "../../adminTypes";
 import type { Tables } from "../../database.types";
 import SearchSelect from '../SearchSelect.tsx';
 /* eslint-disable react-hooks/set-state-in-effect */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useContext, useState, useEffect } from "react";
 import { requireSupabase } from "../../supabase.js";
 import { catalogCode, catalogMoney, catalogSlug, catalogLink } from "../../lib/catalogo.js";
 import { hasImageFiles, adminCatalog, catalogImageUrl, imageAction, removeCatalogImage, saveCatalog, unwrap } from "../../services/catalogo.js";
@@ -19,6 +20,7 @@ import type { SiteConfiguracao, SitePrincipal } from "../../siteCatalogTypes";
 import "../../catalogo.css";
 import "./catalog-admin.css";
 export default function CatalogAdmin({ materiais, locais, onSaved, show }: Pick<AdminData, "materiais" | "locais"> & { onSaved: () => Promise<void>; show: Show }) {
+  const { update: updateProductImages } = useContext(ProductImagesContext);
   const categoriasExperimentais = import.meta.env.VITE_SITE_CATEGORIAS_EXPERIMENTAL === 'true';
   const [data, setData] = useState<Awaited<ReturnType<typeof adminCatalog>>>({ products: [], categories: [], images: [], indicacoes: [], marcas: [], materialMarcas: [], categoriaMarcas: [], indicacaoMarcas: [] });
   const [error, setError] = useState("");
@@ -40,10 +42,10 @@ export default function CatalogAdmin({ materiais, locais, onSaved, show }: Pick<
   useEffect(() => { fetch('/catalogo-paginas.json', { cache: 'no-cache' }).then(response => response.ok ? response.json() : []).then(pages => { if (Array.isArray(pages)) setPublishedPages(pages); }).catch(() => {}); }, []);
   const refresh = useCallback(async () => {
     setError("");
-    try { setData(await adminCatalog(categoriasExperimentais)); }
+    try { const next = await adminCatalog(categoriasExperimentais); setData(next); updateProductImages(productThumbnails(next.images)); }
     catch (err) { setError(errorMessage(err, "Não foi possível atualizar o catálogo.")); throw err; }
     finally { setLoading(false); }
-  }, [categoriasExperimentais]);
+  }, [categoriasExperimentais, updateProductImages]);
   useEffect(() => { refresh().catch(() => {}); }, [refresh]);
   async function run(action: () => Promise<unknown>) {
     if (busy) return;

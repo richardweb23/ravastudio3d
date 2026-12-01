@@ -1,3 +1,4 @@
+import ProductLabel from "./ProductLabel";
 import type { AdminData, Show } from "../adminTypes";
 import type { Tables } from "../database.types";
 type Saved = Pick<Tables<"calculos_precificacao">, "id" | "material_id" | "configuracao" | "nome_projeto" | "cliente" | "descricao" | "updated_at"> & { materiais: { nome: string } | null };
@@ -245,7 +246,7 @@ export default function CalculadoraCustos({ materiais, show }: { materiais: Admi
                 onClick={() => loadCalculation(calculation)}
               >
                 <strong>{calculation.nome_projeto}</strong>
-                <small>{calculation.materiais?.nome || "Projeto livre"}</small>
+                <small><ProductLabel productId={calculation.material_id}>{calculation.materiais?.nome || "Projeto livre"}</ProductLabel></small>
               </button>
             ))}
           </div>

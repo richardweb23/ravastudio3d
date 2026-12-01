@@ -1,3 +1,4 @@
+import ProductLabel from "./ProductLabel";
 import type { AdminData, Show, Sale, ChangeEvent } from "../adminTypes";
 import { errorMessage } from "../adminTypes";
 import SearchSelect from './SearchSelect.tsx';
@@ -52,7 +53,7 @@ export default function VendaActionModal({ sale, mode, locais, vendedores, onClo
   return <dialog ref={dialog} className="modal-card registration-dialog" aria-labelledby="sale-action-title" onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
     <form className="panel form" onSubmit={submit} aria-busy={busy}>
       <div className="modal-heading"><h2 id="sale-action-title">{paymentOnly ? "Status do pagamento" : categoryOnly ? "Alterar caixa da venda" : returning ? "Retornar venda ao estoque" : "Editar venda"}</h2><button type="button" className="close-modal" aria-label="Fechar" disabled={busy} onClick={onClose}>×</button></div>
-      <p><strong>{sale.materiais?.nome}</strong> · {formatNumber(sale.quantidade)} un.</p>
+      <p><ProductLabel productId={sale.material_id}><strong>{sale.materiais?.nome}</strong></ProductLabel> · {formatNumber(sale.quantidade)} un.</p>
       <fieldset disabled={busy}>
         {paymentOnly && form.pago === "true" && <label>Data do recebimento<input type="date" name="data_recebimento" value={form.data_recebimento} min={sale.data} max={today()} onChange={update} required /></label>}
         {paymentOnly ? <label>Status do pagamento<SearchSelect name="pago" value={form.pago} onChange={update}><option value="false">Pendente</option><option value="true">Pago</option></SearchSelect><small>Marcar Pendente corrige um recebimento lançado por engano. Para devolver dinheiro ao cliente, use Caixa e extrato.</small></label> : categoryOnly ? <CaixaSelect value={form.caixa} onChange={update} /> : returning ? <>

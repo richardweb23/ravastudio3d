@@ -1,3 +1,4 @@
+import ProductLabel, { ProductThumbnail } from "../ProductLabel";
 import type { Show, Order, OrderItem } from "../../adminTypes";
 import SearchSelect from '../SearchSelect.tsx';
 import { useRef, useState } from "react";
@@ -39,7 +40,7 @@ export default function CorrecaoValorPedido({ order, items, paid, onClose, onSav
     <form className="panel form modal-card" role="dialog" aria-modal="true" aria-labelledby="correcao-valor-title" onSubmit={save}>
       <div className="modal-heading"><h2 id="correcao-valor-title">Corrigir valores</h2><button type="button" className="close-modal" disabled={saving} onClick={onClose} aria-label="Fechar">×</button></div>
       <p>{order.cliente} · Pedido entregue</p>
-      <label>Item<SearchSelect value={itemId} disabled={saving} onChange={event => { const selected = items.find(row => row.id === event.target.value); if (!selected) return; setItemId(selected.id); setPrice(String(selected.preco_unitario)); }}>
+      <label>Item<SearchSelect renderOption={(id, text) => <ProductLabel productId={items.find(row => row.id === id)?.material_id}>{text}</ProductLabel>} selectedAdornment={<ProductThumbnail productId={item?.material_id} />} value={itemId} disabled={saving} onChange={event => { const selected = items.find(row => row.id === event.target.value); if (!selected) return; setItemId(selected.id); setPrice(String(selected.preco_unitario)); }}>
         {items.map(row => <option key={row.id} value={row.id}>{row.materiais?.nome || "Produto"}{row.subtitulo ? ` — ${row.subtitulo}` : ""} · {formatNumber(row.quantidade)} un. · {formatMoney(row.preco_unitario)}</option>)}
       </SearchSelect></label>
       <label>Novo valor unitário<input autoFocus type="number" min="0" max="10000000" step="0.01" required value={price} disabled={saving} onChange={event => setPrice(event.target.value)} /></label>

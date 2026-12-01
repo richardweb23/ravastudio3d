@@ -1,3 +1,4 @@
+import ProductLabel from "../ProductLabel";
 import type { Show } from "../../adminTypes";
 import { errorMessage } from "../../adminTypes";
 import ProductSearchSelect from "../ProductSearchSelect.tsx";
@@ -60,7 +61,7 @@ export default function LocalDetails({ type, id, onNavigate, onSaved, show }: { 
       <div className="panel-title"><h2>Produtos em consignação</h2><label className="consignment-search">Buscar produto<input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Nome do produto" /></label></div>
       {report.products.some(row => !row.acordo && row.disponivel > 0) && <p>Configure o preço e repasse dos produtos sem acordo para calcular seu valor potencial e registrar vendas.</p>}
       <DataTable heads={["Produto", "Enviada", "Vendida", "Disponível", "Preço sugerido", "Repasse / un.", "Total vendido", "Repasse pendente", "Ações"]} empty="Nenhum produto encontrado neste local." rows={products.map(product => <tr key={product.id}>
-        <td><div className="consignment-product">{product.imagem_url && /^https?:\/\//i.test(product.imagem_url) && <img src={product.imagem_url} alt={product.nome} loading="lazy" />}<strong>{product.nome}</strong></div></td>
+        <td><ProductLabel productId={product.id} fallbackUrl={product.imagem_url}><strong>{product.nome}</strong></ProductLabel></td>
         <td>{qty(product.enviada)}{product.inicial > 0 && <small>Saldo inicial: {qty(product.inicial)}</small>}</td><td>{qty(product.vendida)}</td><td><strong>{qty(product.disponivel)}</strong></td>
         <td>{product.acordo ? money(product.acordo.preco_centavos) : "Sem acordo"}</td><td>{product.acordo ? money(product.acordo.repasse_centavos) : "—"}</td><td>{money(product.totalVendido)}</td><td className={product.pendente ? "consignment-due" : ""}>{money(product.pendente)}</td>
         <td><div className="consignment-actions">
@@ -82,7 +83,7 @@ export default function LocalDetails({ type, id, onNavigate, onSaved, show }: { 
       {invalidPeriod && <p className="negative" role="alert">A data inicial deve ser anterior ou igual à data final.</p>}
       {data.vendas.some(sale => !sale.acordo_registrado) && <p>Vendas sem acordo registrado não geram repasse presumido. Os valores históricos de venda foram preservados.</p>}
       <DataTable heads={["Data", "Produto", "Qtd.", "Venda / un.", "Total vendido", "Repasse / un.", "Total repasse", "Status", "Pagamento"]} empty="Nenhuma venda para os filtros selecionados." rows={sales.map(sale => <tr key={sale.id}>
-        <td>{date(sale.data)}</td><td>{name(sale.material_id)}</td><td>{qty(sale.quantidade)}</td><td>{money(sale.preco_unitario_centavos)}</td><td>{money(sale.devolvida_em ? 0 : sale.total_centavos)}</td><td>{money(sale.repasse_unitario_centavos)}</td><td>{money(sale.devolvida_em ? 0 : sale.repasse_total_centavos)}</td>
+        <td>{date(sale.data)}</td><td><ProductLabel productId={sale.material_id}>{name(sale.material_id)}</ProductLabel></td><td>{qty(sale.quantidade)}</td><td>{money(sale.preco_unitario_centavos)}</td><td>{money(sale.devolvida_em ? 0 : sale.total_centavos)}</td><td>{money(sale.repasse_unitario_centavos)}</td><td>{money(sale.devolvida_em ? 0 : sale.repasse_total_centavos)}</td>
         <td><StatusBadge value={repasseStatus(sale)}>{repasseLabels[repasseStatus(sale)]}</StatusBadge></td><td>{date(data.pagamentos.find(payment => payment.id === sale.pagamento_id)?.data_pagamento)}</td>
       </tr>)} />
     </section>
@@ -91,13 +92,13 @@ export default function LocalDetails({ type, id, onNavigate, onSaved, show }: { 
       <div className="consignment-payment-summary"><span>Pendente <strong className="consignment-due">{money(report.pendente)}</strong></span><span>Já pago <strong>{money(report.pago)}</strong></span></div>
       <h3>Histórico de pagamentos</h3>
       <DataTable heads={["Data", "Valor pago", "Vendas quitadas", "Observações"]} empty="Nenhum pagamento de repasse registrado." rows={data.pagamentos.map(payment => <tr key={payment.id}>
-        <td>{date(payment.data_pagamento)}</td><td>{money(payment.valor_centavos)}</td><td>{data.vendas.filter(sale => sale.pagamento_id === payment.id).map(sale => <div key={sale.id}>{name(sale.material_id)} · {qty(sale.quantidade)} un. · {date(sale.data)} · {money(sale.repasse_total_centavos)}</div>)}</td><td>{payment.observacoes || "—"}</td>
+        <td>{date(payment.data_pagamento)}</td><td>{money(payment.valor_centavos)}</td><td>{data.vendas.filter(sale => sale.pagamento_id === payment.id).map(sale => <div key={sale.id}><ProductLabel productId={sale.material_id}>{name(sale.material_id)}</ProductLabel> · {qty(sale.quantidade)} un. · {date(sale.data)} · {money(sale.repasse_total_centavos)}</div>)}</td><td>{payment.observacoes || "—"}</td>
       </tr>)} />
     </section>
     <section className="panel table-panel" ref={movementsRef}>
       <div className="panel-title"><h2>Histórico de movimentações</h2><ProductSearchSelect items={report.products} value={movementProduct} onChange={setMovementProduct} /></div>
       <DataTable heads={["Data", "Produto", "Tipo", "Quantidade", "Saldo após", "Motivo"]} empty="Nenhuma movimentação registrada." rows={movements.map(movement => <tr key={movement.id}>
-        <td>{date(movement.created_at)}</td><td>{name(movement.material_id)}</td><td>{movementLabels[movement.tipo]}</td><td>{Number(movement.quantidade) > 0 ? "+" : ""}{qty(movement.quantidade)}</td><td>{qty(movement.saldo_apos)}</td><td>{movement.observacoes || "—"}</td>
+        <td>{date(movement.created_at)}</td><td><ProductLabel productId={movement.material_id}>{name(movement.material_id)}</ProductLabel></td><td>{movementLabels[movement.tipo]}</td><td>{Number(movement.quantidade) > 0 ? "+" : ""}{qty(movement.quantidade)}</td><td>{qty(movement.saldo_apos)}</td><td>{movement.observacoes || "—"}</td>
       </tr>)} />
     </section>
     {modal && <ConsignmentModal {...modal} data={data} show={show} onClose={() => setModal(null)} onSaved={async () => { await reload(); await onSaved(); }} />}

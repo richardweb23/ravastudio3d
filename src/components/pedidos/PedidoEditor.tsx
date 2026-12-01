@@ -1,3 +1,4 @@
+import ProductLabel from "../ProductLabel";
 import type { AdminData, Show, Order, OrderItem } from "../../adminTypes";
 import type { DraftItem } from "../../adminTypes";
 import SearchSelect from '../SearchSelect.tsx';
@@ -221,7 +222,7 @@ export default function PedidoEditor({
           </div>
           {draft.items.map((item) => (
             <div className="item-line" key={item.key}>
-              <span>
+              <ProductLabel productId={item.material_id}>
                 {materiais.find((product) => product.id === item.material_id)
                   ?.nome ||
                   item.materiais?.nome ||
@@ -229,7 +230,7 @@ export default function PedidoEditor({
                 {item.subtitulo ? ` — ${item.subtitulo}` : ""} ·{" "}
                 {fmtNumber(item.quantidade)} × {fmtMoney(item.preco_unitario)}
                 <small>Estoque: {locais.find(local => local.id === (item.local_estoque_id || draft.local_estoque_id))?.nome || "Estoque principal"} · Caixa: {item.caixa || "Definir na entrega"}</small>
-              </span>
+              </ProductLabel>
               <span>
                 <button type="button" onClick={() => setItemModal(item)}>
                   Editar

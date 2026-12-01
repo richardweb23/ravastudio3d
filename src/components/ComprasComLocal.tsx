@@ -1,3 +1,4 @@
+import ProductLabel from "./ProductLabel";
 import type { AdminData, Show } from "../adminTypes";
 import SearchSelect from './SearchSelect.tsx';
 import { useState } from "react";
@@ -219,7 +220,7 @@ export default function ComprasComLocal({
               <td>
                 {new Date(item.data + "T12:00:00").toLocaleDateString("pt-BR")}
               </td>
-              <td>{item.materiais?.nome}</td>
+              <td><ProductLabel productId={item.material_id}>{item.materiais?.nome}</ProductLabel></td>
               <td>{item.locais_estoque?.nome || "—"}</td>
               <td>{item.fornecedor || "—"}</td>
               <td>
