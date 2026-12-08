@@ -37,16 +37,18 @@ export default function PedidoDetalhes({ order, items, financial, onClose, onIte
   const [descriptionMessage, setDescriptionMessage] = useState<{ text: string; error: boolean } | null>(null);
   const [newLink, setNewLink] = useState("");
   const [newColor, setNewColor] = useState("");
+  const [newNote, setNewNote] = useState("");
   const [editingColor, setEditingColor] = useState<number | null>(null);
   const [colorValue, setColorValue] = useState("");
+  const [noteValue, setNoteValue] = useState("");
   const [linkMessage, setLinkMessage] = useState<{ text: string; error: boolean } | null>(null);
-  async function saveLinks(links: string[], colors: string[]) {
+  async function saveLinks(links: string[], colors: string[], notes: string[]) {
     if (!onLinksSave || saving.current) return false;
     saving.current = true;
     setBusy(true);
     setLinkMessage(null);
     try {
-      await onLinksSave(order, links, colors);
+      await onLinksSave(order, links, colors, notes);
       setLinkMessage({ text: "Links atualizados.", error: false });
       return true;
     } catch (error) {
@@ -68,7 +70,8 @@ export default function PedidoDetalhes({ order, items, financial, onClose, onIte
       return;
     }
     const colors = (order.links || []).map((_, index) => order.links_cores?.[index] || "");
-    if (await saveLinks([...(order.links || []), link], [...colors, newColor.trim()])) { setNewLink(""); setNewColor(""); }
+    const notes = (order.links || []).map((_, index) => order.links_observacoes?.[index] || "");
+    if (await saveLinks([...(order.links || []), link], [...colors, newColor.trim()], [...notes, newNote.trim()])) { setNewLink(""); setNewColor(""); setNewNote(""); }
   }
   async function saveDescription(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -148,17 +151,20 @@ export default function PedidoDetalhes({ order, items, financial, onClose, onIte
         try {
           const url = new URL(link);
           if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return null;
-          return <li key={`${index}-${link}`}><div className="order-link-content">{order.links_cores?.[index] && <span>Cor: <strong>{order.links_cores[index]}</strong></span>}<a href={url.href} target="_blank" rel="noopener noreferrer">{link}</a>
-            {onLinksSave && editingColor === index && <form className="order-edit-color" onSubmit={async event => { event.preventDefault(); const colors = order.links.map((_, position) => position === index ? colorValue.trim() : order.links_cores?.[position] || ""); if (await saveLinks(order.links, colors)) setEditingColor(null); }}>
+          return <li key={`${index}-${link}`}><div className="order-link-content">{order.links_cores?.[index] && <span>Cor: <strong>{order.links_cores[index]}</strong></span>}{order.links_observacoes?.[index] && <span>Observação: {order.links_observacoes[index]}</span>}<a href={url.href} target="_blank" rel="noopener noreferrer">{link}</a>
+            {onLinksSave && editingColor === index && <form className="order-edit-color" onSubmit={async event => { event.preventDefault(); const colors = order.links.map((_, position) => position === index ? colorValue.trim() : order.links_cores?.[position] || ""); const notes = order.links.map((_, position) => position === index ? noteValue.trim() : order.links_observacoes?.[position] || ""); if (await saveLinks(order.links, colors, notes)) setEditingColor(null); }}>
               <label>Cor do link {index + 1}<input value={colorValue} onChange={event => setColorValue(event.target.value)} maxLength={100} placeholder="Ex.: Branco" /></label>
-              <div><button type="submit" disabled={busy}>Salvar cor</button><button type="button" onClick={() => setEditingColor(null)} disabled={busy}>Cancelar</button></div>
+              <label>Observação<input value={noteValue} onChange={event => setNoteValue(event.target.value)} maxLength={500} /></label>
+              <div><button type="submit" disabled={busy}>Salvar</button><button type="button" onClick={() => setEditingColor(null)} disabled={busy}>Cancelar</button></div>
             </form>}
-          </div>{onLinksSave && <div className="order-link-actions"><button type="button" className="link" aria-label={`Editar cor do link ${index + 1}`} disabled={busy} onClick={() => { setEditingColor(index); setColorValue(order.links_cores?.[index] || ""); }}>Editar cor</button><button type="button" className="danger-text" aria-label={`Remover link ${index + 1}`} disabled={busy} onClick={async () => { if (await saveLinks(order.links.filter((_, position) => position !== index), order.links.map((_, position) => order.links_cores?.[position] || "").filter((_, position) => position !== index))) setEditingColor(null); }}>Remover</button></div>}</li>;
+          </div>{onLinksSave && <div className="order-link-actions"><button type="button" className="link" aria-label={`Editar dados do link ${index + 1}`} disabled={busy} onClick={() => { setEditingColor(index); setColorValue(order.links_cores?.[index] || ""); setNoteValue(order.links_observacoes?.[index] || ""); }}>Editar</button><button type="button" className="danger-text" aria-label={`Remover link ${index + 1}`} disabled={busy} onClick={async () => { if (await saveLinks(order.links.filter((_, position) => position !== index), order.links.map((_, position) => order.links_cores?.[position] || "").filter((_, position) => position !== index), order.links.map((_, position) => order.links_observacoes?.[position] || "").filter((_, position) => position !== index))) setEditingColor(null); }}>Remover</button></div>}</li>;
         } catch { return null; }
       })}</ul>}
       {onLinksSave && <form className="order-details-link-form" onSubmit={addLink}>
         <label htmlFor="order-new-link-color">Cor</label>
         <input id="order-new-link-color" type="text" value={newColor} onChange={event => setNewColor(event.target.value)} placeholder="Ex.: Branco" maxLength={100} disabled={busy || (order.links || []).length >= 20} />
+        <label htmlFor="order-new-link-note">Observação</label>
+        <input id="order-new-link-note" type="text" value={newNote} onChange={event => setNewNote(event.target.value)} maxLength={500} disabled={busy || (order.links || []).length >= 20} />
         <label htmlFor="order-new-link">Adicionar link</label>
         <div><input id="order-new-link" type="url" value={newLink} onChange={event => { setNewLink(event.target.value); setLinkMessage(null); }} placeholder="https://exemplo.com" maxLength={2048} required disabled={busy || (order.links || []).length >= 20} />
           <button type="submit" disabled={busy || (order.links || []).length >= 20}>Adicionar link</button></div>

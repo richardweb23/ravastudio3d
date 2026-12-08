@@ -331,17 +331,18 @@ export default function AdminApp() {
       item.id === saved.id ? { ...item, observacao: saved.observacao } : item) }));
   }
 
-  async function saveOrderLinks(order: Order, links: string[], colors: string[]) {
+  async function saveOrderLinks(order: Order, links: string[], colors: string[], notes: string[]) {
     // Compare the saved list so another user's changes are not silently overwritten.
     const previous = `{${(order.links || []).map(link => JSON.stringify(link)).join(",")}}`;
     const previousColors = `{${(order.links_cores || []).map(color => JSON.stringify(color)).join(",")}}`;
+    const previousNotes = `{${(order.links_observacoes || []).map(note => JSON.stringify(note)).join(",")}}`;
     const { data: saved, error } = await requireSupabase().from("pedidos")
-      .update({ links, links_cores: colors }).eq("id", order.id).filter("links", "eq", previous).filter("links_cores", "eq", previousColors)
-      .select("id, links, links_cores").maybeSingle();
+      .update({ links, links_cores: colors, links_observacoes: notes }).eq("id", order.id).filter("links", "eq", previous).filter("links_cores", "eq", previousColors).filter("links_observacoes", "eq", previousNotes)
+      .select("id, links, links_cores, links_observacoes").maybeSingle();
     if (error) throw error;
     if (!saved) throw new Error("Os links deste pedido foram alterados em outra sessão. Atualize a página e tente novamente.");
     setData(current => ({ ...current, pedidos: current.pedidos.map(item =>
-      item.id === saved.id ? { ...item, links: saved.links, links_cores: saved.links_cores } : item) }));
+      item.id === saved.id ? { ...item, links: saved.links, links_cores: saved.links_cores, links_observacoes: saved.links_observacoes } : item) }));
   }
 
   async function changeTaskStatus(task: Task, status: string) {

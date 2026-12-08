@@ -1552,6 +1552,7 @@ export type Database = {
           id: string
           links: string[]
           links_cores: string[]
+          links_observacoes: string[]
           local_estoque_id: string | null
           observacao: string | null
           previsao_entrega: string | null
@@ -1571,6 +1572,7 @@ export type Database = {
           id?: string
           links?: string[]
           links_cores?: string[]
+          links_observacoes?: string[]
           local_estoque_id?: string | null
           observacao?: string | null
           previsao_entrega?: string | null
@@ -1590,6 +1592,7 @@ export type Database = {
           id?: string
           links?: string[]
           links_cores?: string[]
+          links_observacoes?: string[]
           local_estoque_id?: string | null
           observacao?: string | null
           previsao_entrega?: string | null
