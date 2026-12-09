@@ -1,3 +1,5 @@
+import PriceFilter, { type PriceRange } from "./components/catalogo/PriceFilter";
+import PixButton from "./components/catalogo/PixButton";
 import type { CatalogProduct, CatalogResult } from "./catalogTypes";
 /* eslint-disable react-hooks/set-state-in-effect */
 import { useEffect, useRef, useState } from "react";
@@ -12,11 +14,15 @@ export default function CatalogPage() {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
+  const [siteCategory, setSiteCategory] = useState<"" | "rava" | "rivoxel">("");
   const [order, setOrder] = useState("novos");
+  const [price, setPrice] = useState<PriceRange>({ min: null, max: null });
+  const priceActive = price.min !== null || price.max !== null;
   const [openMenu, setOpenMenu] = useState("");
   const menuRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState(() => window.matchMedia("(max-width: 640px)").matches ? "list" : "grid");
   const [offset, setOffset] = useState(0);
+  const moreRef = useRef<HTMLButtonElement>(null);
   const [result, setResult] = useState<CatalogResult>({ produtos: [], categorias: [], total: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -50,9 +56,25 @@ export default function CatalogPage() {
     let current = true;
     let analyticsTimer: number | undefined;
     setLoading(true); setError("");
-    (import.meta.env.VITE_SITE_CATEGORIAS_EXPERIMENTAL === 'true'
-      ? publicCatalogForSite('rava', { p_busca: query, p_subcategoria_id: category || undefined, p_ordem: order, p_offset: offset })
-      : publicCatalog({ p_busca: query, p_categoria: category || undefined, p_ordem: order, p_offset: offset })).then(data => {
+    const fetchPage = (pageOffset: number) => (siteCategory
+      ? publicCatalogForSite(siteCategory, { p_busca: query, p_subcategoria_id: category || undefined, p_ordem: order, p_offset: pageOffset })
+      : publicCatalog({ p_busca: query, p_categoria: category || undefined, p_ordem: order, p_offset: pageOffset }));
+    const load = async () => {
+      if (!priceActive) return fetchPage(offset);
+      const first = await fetchPage(0);
+      const products = [...first.produtos];
+      while (products.length < first.total) {
+        const next = await fetchPage(products.length);
+        if (!next.produtos.length) throw new Error("Não foi possível carregar todos os produtos.");
+        products.push(...next.produtos);
+      }
+      const filtered = products.filter(product => {
+        const amount = product.promocional_centavos ?? product.preco_centavos;
+        return !product.marketplace && amount != null && (price.min === null || amount >= price.min) && (price.max === null || amount <= price.max);
+      });
+      return { ...first, produtos: filtered, total: filtered.length };
+    };
+    load().then(data => {
       if (current) {
         setResult(previous => ({ ...data, produtos: offset ? [...new Map([...previous.produtos, ...data.produtos].map(p => [p.id, p])).values()] : data.produtos }));
         if (!query) lastSearch.current = '';
@@ -64,7 +86,16 @@ export default function CatalogPage() {
       }
     }).catch(() => { if (current) setError("Não foi possível carregar os produtos. Tente novamente."); }).finally(() => { if (current) setLoading(false); });
     return () => { current = false; window.clearTimeout(analyticsTimer); };
-  }, [query, category, order, offset, retry]);
+  }, [query, category, siteCategory, order, offset, retry, price, priceActive]);
+  useEffect(() => {
+    const target = moreRef.current;
+    if (!target || loading || error || priceActive || result.produtos.length >= result.total || !("IntersectionObserver" in window)) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) setOffset(result.produtos.length);
+    }, { rootMargin: "300px" });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [loading, error, priceActive, result.produtos.length, result.total]);
   useEffect(() => {
     const change = () => setSlug(currentSlug());
     window.addEventListener("popstate", change);
@@ -76,7 +107,7 @@ export default function CatalogPage() {
     if (!slug) { setDetailStatus(""); setDetailLoading(false); return; }
     setDetailLoading(true);
     setDetailStatus("Carregando produto…");
-    (import.meta.env.VITE_SITE_CATEGORIAS_EXPERIMENTAL === 'true' ? publicCatalogForSite('rava', { p_slug: slug }) : publicCatalog({ p_slug: slug })).then(data => {
+    publicCatalog({ p_slug: slug }).then(data => {
       if (!current) return;
       const product = data.produtos[0];
       if (product && directEntry.current === slug) {
@@ -107,6 +138,7 @@ export default function CatalogPage() {
     <header className="catalog-site-header">
       <a href="/" aria-label="RAVA Studio 3D — início"><img src={logo} alt="RAVA Studio 3D" /></a>
       <nav className="catalog-social-links" aria-label="Redes sociais da RAVA">
+        <PixButton />
         <a href="https://www.instagram.com/ravastudio3d/" target="_blank" rel="noopener noreferrer" aria-label="Instagram da RAVA (abre em nova aba)" title="Instagram">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.1"/><circle cx="17.4" cy="6.7" r="1" fill="currentColor" stroke="none"/></svg>
         </a>
@@ -125,8 +157,22 @@ export default function CatalogPage() {
           <label className="catalog-search"><span className="catalog-visually-hidden">Buscar produto</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><input type="search" maxLength={150} placeholder="Busque por produtos" value={search} onChange={e => setSearch(e.target.value)} /></label>
           <div className="catalog-nav" ref={menuRef} aria-label="Navegar pelo catálogo">
             <div className="catalog-menu">
+              <button className={`catalog-menu-trigger${siteCategory ? ' is-selected' : ''}`} type="button" data-catalog-trigger="siteCategory" aria-expanded={openMenu === 'siteCategory'} aria-controls="catalog-site-category-menu" onClick={() => setOpenMenu(openMenu === 'siteCategory' ? '' : 'siteCategory')}>
+                <span><small>Marca</small><strong>{siteCategory === 'rava' ? 'Rava' : siteCategory === 'rivoxel' ? 'Rivoxel' : 'Todas as marcas'}</strong></span>
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m5 7.5 5 5 5-5"/></svg>
+              </button>
+              {openMenu === 'siteCategory' && <div className="catalog-menu-panel" id="catalog-site-category-menu" role="group" aria-label="Marca">
+                <p>Escolha uma marca</p>
+                {([['', 'Todas as marcas'], ['rava', 'Rava'], ['rivoxel', 'Rivoxel']] as const).map(([value, label]) => <button key={value} type="button" className={value === siteCategory ? 'is-current' : ''} aria-pressed={value === siteCategory} onClick={() => { setSiteCategory(value); setCategory(''); setOffset(0); setOpenMenu(''); menuRef.current?.querySelector<HTMLElement>('[data-catalog-trigger=siteCategory]')?.focus(); }}>{label}{value === siteCategory && <span aria-hidden="true">✓</span>}</button>)}
+              </div>}
+            </div>
+            <div className="catalog-menu">
               <button className={`catalog-menu-trigger${category ? ' is-selected' : ''}`} type="button" data-catalog-trigger="category" aria-expanded={openMenu === 'category'} aria-controls="catalog-category-menu" onClick={() => setOpenMenu(openMenu === 'category' ? '' : 'category')}><span><small>Explorar</small><strong>{categoryName}</strong></span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m5 7.5 5 5 5-5"/></svg></button>
               {openMenu === 'category' && <div className="catalog-menu-panel" id="catalog-category-menu" role="group" aria-label="Categorias"><p>Escolha uma categoria</p>{[{ id: '', nome: 'Todas as categorias', pai_id: null }, ...catalogCategories(result.categorias)].map(item => <button key={item.id || 'all'} type="button" className={String(item.id) === category ? 'is-current' : ''} aria-pressed={String(item.id) === category} onClick={() => { const value = String(item.id); if (value !== category) trackCatalogEvent('catalogo_filtro_categoria', { produto_categoria: item.nome }); setCategory(value); setOffset(0); menuRef.current?.querySelector<HTMLElement>('[data-catalog-trigger=category]')?.focus(); setOpenMenu(''); }}>{item.pai_id && <span aria-hidden="true">↳ </span>}{item.nome}{String(item.id) === category && <span aria-hidden="true">✓</span>}</button>)}</div>}
+            </div>
+            <div className="catalog-menu catalog-menu-price">
+              <button className={"catalog-menu-trigger" + (priceActive ? " is-selected" : "")} type="button" data-catalog-trigger="price" aria-expanded={openMenu === "price"} aria-controls="catalog-price-menu" onClick={() => setOpenMenu(openMenu === "price" ? "" : "price")}><span><small>Preço</small><strong>{priceActive ? (price.min === null ? "Até " + catalogMoney(price.max) : catalogMoney(price.min) + (price.max === null ? " ou mais" : " – " + catalogMoney(price.max))) : "Todos os valores"}</strong></span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m5 7.5 5 5 5-5"/></svg></button>
+              {openMenu === "price" && <PriceFilter value={price} onApply={value => { setPrice(value); setOffset(0); }} onClose={() => { setOpenMenu(""); menuRef.current?.querySelector<HTMLElement>("[data-catalog-trigger=price]")?.focus(); }} />}
             </div>
             <div className="catalog-menu catalog-menu-sort">
               <button className="catalog-menu-trigger" type="button" data-catalog-trigger="order" aria-expanded={openMenu === 'order'} aria-controls="catalog-order-menu" onClick={() => setOpenMenu(openMenu === 'order' ? '' : 'order')}><span><small>Ordenar</small><strong>{orderOptions.find(item => item[0] === order)?.[1]}</strong></span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m5 7.5 5 5 5-5"/></svg></button>
@@ -134,6 +180,9 @@ export default function CatalogPage() {
             </div>
           </div>
         </div>
+        {(search || query || category || siteCategory || priceActive || order !== "novos") && <button className="catalog-clear-filters" type="button" onClick={() => {
+          setSearch(""); setQuery(""); setCategory(""); setSiteCategory(""); setPrice({ min: null, max: null }); setOrder("novos"); setOffset(0); setOpenMenu("");
+        }}>Limpar filtros</button>}
         <div className="catalog-toolbar">
           <p className="catalog-count" role="status">{loading ? "Carregando…" : `${result.total} produto${result.total === 1 ? "" : "s"}`}</p>
           <div className="catalog-view-toggle" role="group" aria-label="Visualização dos produtos">
@@ -142,7 +191,7 @@ export default function CatalogPage() {
           </div>
         </div>
         {error ? <div className="catalog-message" role="alert">{error}<button onClick={() => setRetry(r => r + 1)}>Tentar novamente</button></div> : <>
-          {!loading && !result.produtos.length && <div className="catalog-empty"><h2>{query || category ? "Nenhum produto encontrado" : "Novas criações estão chegando"}</h2><p>{query || category ? "Experimente outro nome ou categoria." : "Converse com a gente para conhecer as possibilidades."}</p></div>}
+          {!loading && !result.produtos.length && <div className="catalog-empty"><h2>{query || category || priceActive ? "Nenhum produto encontrado" : "Novas criações estão chegando"}</h2><p>{query || category || priceActive ? "Experimente outro nome, categoria ou faixa de preço." : "Converse com a gente para conhecer as possibilidades."}</p></div>}
           <div className={`catalog-grid${view === "list" ? " catalog-list" : ""}`} aria-busy={loading}>{result.produtos.map(product => <article className="catalog-card" key={product.id}>
             <a className="catalog-card-open" href={catalogLink(product.slug, window.location.origin, publishedPages.includes(product.slug))} onClick={event => { if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); open(product); } }} aria-label={`Ver detalhes de ${product.nome}`}>
               <div className={`catalog-card-photo${product.marketplace ? ' catalog-card-photo-marketplace' : ''}`}>{product.imagens[0] || product.imagem_externa ? <img loading="lazy" decoding="async" src={product.imagens[0] ? catalogImageUrl(product.imagens[0].miniatura) : product.imagem_externa ?? undefined} alt={product.imagens[0]?.alt || product.nome} /> : <span>Imagem em breve</span>}{product.destaque && <span className="catalog-featured">Destaque</span>}</div>
@@ -150,7 +199,7 @@ export default function CatalogPage() {
             </a>
             {product.marketplace ? (marketplaceUrl(product.link_marketplace) ? <a className="catalog-card-contact" href={marketplaceUrl(product.link_marketplace) ?? undefined} target="_blank" rel="noopener noreferrer" onClick={() => trackCatalogClick(product, 'comprar_marketplace', 'lista')}>Comprar produto ↗</a> : <span className="catalog-card-contact">Link de compra indisponível</span>) : <a className="catalog-card-contact" href={catalogWhatsapp({ ...product, pagina_publicada: publishedPages.includes(product.slug) })} target="_blank" rel="noopener noreferrer" onClick={() => trackCatalogClick(product, 'pedir_whatsapp', 'lista')}>Pedir pelo WhatsApp ↗</a>}
           </article>)}</div>
-          {result.produtos.length < result.total && <button className="catalog-more" disabled={loading} onClick={() => { trackCatalogEvent('catalogo_carregar_mais'); setOffset(result.produtos.length); }}>Carregar mais produtos</button>}
+          {result.produtos.length < result.total && <button ref={moreRef} className="catalog-more" disabled={loading} onClick={() => { trackCatalogEvent('catalogo_carregar_mais'); setOffset(result.produtos.length); }}>Carregar mais produtos</button>}
         </>}
       </section>
       <section className="catalog-review" aria-labelledby="catalog-review-title">

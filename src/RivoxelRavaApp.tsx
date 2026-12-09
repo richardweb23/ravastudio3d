@@ -1,21 +1,12 @@
 import { useEffect, useState } from 'react';
 import logo from './rivoxel/assets/logo-branca.png';
 import { rivoxelUrls } from './lib/rivoxel-urls.js';
-
-import jewelry from './assets/produtos/joias-limpo.jpg';
-import lamp from './assets/produtos/luminaria-limpo.jpg';
-import home from './assets/produtos/home-limpo.jpg';
-import dinner from './assets/produtos/jantar-harmony.jpg';
-import natal from './assets/produtos/natal-limpo.jpg';
+import { catalogImageUrl, publicCatalogForSite } from './services/catalogo.js';
+import type { CatalogProduct } from './catalogTypes';
+import home from './rivoxel/assets/pato-kratos.webp';
 
 const whatsapp = 'https://wa.me/5521984470594';
 const urls = rivoxelUrls(window.location.hostname);
-const pieces = [
-  { image: lamp, title: 'Decoração', note: 'Peças que valorizam e transformam ambientes.', alt: 'Luminária escultural com cúpula ondulada' },
-  { image: jewelry, title: 'Organizadores', note: 'Soluções para deixar seu dia a dia mais bonito.', alt: 'Organizador de joias em tons terrosos' },
-  { image: dinner, title: 'Conjunto Jantar Costela de Adão Harmony', note: 'Um toque de natureza para a sua mesa.', alt: 'Mesa posta com o Conjunto Jantar Costela de Adão Harmony' },
-  { image: natal, title: 'Peças temáticas', note: 'Detalhes especiais para celebrar cada ocasião.', alt: 'Conjunto decorativo de Natal' },
-];
 
 function Arrow() { return <span aria-hidden="true">↗</span>; }
 
@@ -32,6 +23,14 @@ function Header() {
 }
 
 export default function App() {
+  const [pieces, setPieces] = useState<CatalogProduct[]>([]);
+  useEffect(() => {
+    let active = true;
+    publicCatalogForSite('rivoxel', { p_ordem: 'novos' })
+      .then(data => { if (active) setPieces(data.produtos.filter(piece => piece.imagens[0] || piece.imagem_externa).slice(0, 4)); })
+      .catch(() => { if (active) setPieces([]); });
+    return () => { active = false; };
+  }, []);
   useEffect(() => {
     if (!('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const root = document.querySelector('.site-shell');
@@ -43,7 +42,7 @@ export default function App() {
     root.classList.add('motion-ready');
     elements.forEach(element => observer.observe(element));
     return () => { observer.disconnect(); root.classList.remove('motion-ready'); };
-  }, []);
+  }, [pieces]);
   return <div className="site-shell" id="inicio">
     <div className="landing-intro">
     <Header />
@@ -54,11 +53,11 @@ export default function App() {
     </div>
     <main>
       <section className="collection-section section-pad" id="colecoes" aria-label="Produtos Rivoxel">
-        <div className="piece-grid">{pieces.map((piece, index) => <article className="piece" data-reveal key={piece.title}><a className="piece-image" href={urls.catalog} aria-label={`${piece.title}: conhecer o catálogo`}><img src={piece.image} alt={piece.alt} loading="lazy" /><span className="piece-index">0{index + 1}</span><span className="piece-arrow" aria-hidden="true">↗</span></a><div className="piece-heading"><h3>{piece.title}</h3><p>{piece.note}</p></div></article>)}</div>
+        <div className="piece-grid">{pieces.map((piece, index) => <article className="piece" data-reveal key={piece.id}><a className="piece-image" href={urls.product(piece.slug)} aria-label={`${piece.nome}: ver detalhes`}><img src={piece.imagens[0] ? catalogImageUrl(piece.imagens[0].miniatura) : piece.imagem_externa || ''} alt={piece.imagens[0]?.alt || piece.nome} loading="lazy" /><span className="piece-index">0{index + 1}</span><span className="piece-arrow" aria-hidden="true">↗</span></a><div className="piece-heading"><h3>{piece.nome}</h3>{piece.resumo && <p>{piece.resumo}</p>}</div></article>)}</div>
       </section>
 
       <section className="about-rava" id="sobre" data-reveal aria-labelledby="about-title">
-        <div className="about-rava-image"><img src={home} alt="Conjunto decorativo Home em tons de bege" loading="lazy" /><span>CRIATIVIDADE EM CADA CAMADA</span></div>
+        <div className="about-rava-image"><img src={home} alt="Colecionável Pato Kratos em impressão 3D" loading="lazy" /><span>CRIATIVIDADE EM CADA CAMADA</span></div>
         <div className="about-rava-copy"><p className="about-rava-eyebrow">PRAZER, SOMOS A Rivoxel</p><h2 id="about-title">Ideias que ganham<br /><em>lugar na sua vida.</em></h2><p>Somos um estúdio criativo de impressão 3D. Transformamos ideias em peças decorativas, organizadores e presentes para trazer personalidade aos pequenos momentos do dia a dia.</p><div className="about-rava-values"><span>✧ Criatividade</span><span>◇ Impressão 3D</span><span>♡ Para presentear</span></div><a href={urls.catalog} className="under-link">Conheça nossas peças <Arrow /></a></div>
       </section>
 
