@@ -1,10 +1,12 @@
+import { useCatalogRefresh } from "./components/catalogo/useCatalogRefresh";
+import CatalogPrice from "./components/catalogo/CatalogPrice";
 import PriceFilter, { type PriceRange } from "./components/catalogo/PriceFilter";
 import PixButton from "./components/catalogo/PixButton";
 import type { CatalogProduct, CatalogResult } from "./catalogTypes";
 /* eslint-disable react-hooks/set-state-in-effect */
 import { useEffect, useRef, useState } from "react";
 import logo from "../logo.svg";
-import { publicCatalog, publicCatalogForSite, catalogImageUrl } from "./services/catalogo.js";
+import { vitrine, catalogImageUrl } from "./services/catalogo.js";
 import { catalogCategories, catalogLink, catalogMoney, catalogWhatsapp, marketplaceUrl } from "./lib/catalogo.js";
 import { catalogClickParameters, catalogSearchTerm, trackCatalogClick, trackCatalogEvent } from "./lib/catalogoAnalytics.js";
 import ProductDetail from "./components/catalogo/ProductDetail.tsx";
@@ -27,6 +29,8 @@ export default function CatalogPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+  const revision = useCatalogRefresh(result.proxima);
+  const lastRevision = useRef(revision);
   const [slug, setSlug] = useState(currentSlug);
   const [publishedPages, setPublishedPages] = useState<string[]>([]);
   const directEntry = useRef(currentSlug());
@@ -56,27 +60,19 @@ export default function CatalogPage() {
     let current = true;
     let analyticsTimer: number | undefined;
     setLoading(true); setError("");
-    const fetchPage = (pageOffset: number) => (siteCategory
-      ? publicCatalogForSite(siteCategory, { p_busca: query, p_subcategoria_id: category || undefined, p_ordem: order, p_offset: pageOffset })
-      : publicCatalog({ p_busca: query, p_categoria: category || undefined, p_ordem: order, p_offset: pageOffset }));
-    const load = async () => {
-      if (!priceActive) return fetchPage(offset);
-      const first = await fetchPage(0);
-      const products = [...first.produtos];
-      while (products.length < first.total) {
-        const next = await fetchPage(products.length);
-        if (!next.produtos.length) throw new Error("Não foi possível carregar todos os produtos.");
-        products.push(...next.produtos);
-      }
-      const filtered = products.filter(product => {
-        const amount = product.promocional_centavos ?? product.preco_centavos;
-        return !product.marketplace && amount != null && (price.min === null || amount >= price.min) && (price.max === null || amount <= price.max);
-      });
-      return { ...first, produtos: filtered, total: filtered.length };
-    };
-    load().then(data => {
+    const refresh = lastRevision.current !== revision;
+    const fetchPage = (page: number) => vitrine({
+      p_marca: siteCategory || undefined, p_busca: query, p_categoria: category || undefined,
+      p_ordem: order, p_offset: page, p_antigos: price.antigos,
+      p_min: price.min ?? undefined, p_max: price.max ?? undefined,
+    });
+    // Preserva as páginas já abertas ao atualizar preços em segundo plano.
+    const pages = refresh ? Array.from({length: Math.floor(offset / 24) + 1}, (_, i) => i * 24) : [offset];
+    Promise.all(pages.map(fetchPage)).then(results => {
       if (current) {
-        setResult(previous => ({ ...data, produtos: offset ? [...new Map([...previous.produtos, ...data.produtos].map(p => [p.id, p])).values()] : data.produtos }));
+        lastRevision.current = revision;
+        const data = { ...results[0], produtos: results.flatMap(page => page.produtos) };
+        setResult(previous => ({ ...data, produtos: offset && !refresh ? [...new Map([...previous.produtos, ...data.produtos].map(p => [p.id, p])).values()] : data.produtos }));
         if (!query) lastSearch.current = '';
         const term = catalogSearchTerm(query);
         if (!offset && term && term !== lastSearch.current) analyticsTimer = window.setTimeout(() => {
@@ -86,16 +82,16 @@ export default function CatalogPage() {
       }
     }).catch(() => { if (current) setError("Não foi possível carregar os produtos. Tente novamente."); }).finally(() => { if (current) setLoading(false); });
     return () => { current = false; window.clearTimeout(analyticsTimer); };
-  }, [query, category, siteCategory, order, offset, retry, price, priceActive]);
+  }, [query, category, siteCategory, order, offset, retry, price, revision]);
   useEffect(() => {
     const target = moreRef.current;
-    if (!target || loading || error || priceActive || result.produtos.length >= result.total || !("IntersectionObserver" in window)) return;
+    if (!target || loading || error || result.produtos.length >= result.total || !("IntersectionObserver" in window)) return;
     const observer = new IntersectionObserver(entries => {
       if (entries.some(entry => entry.isIntersecting)) setOffset(result.produtos.length);
     }, { rootMargin: "300px" });
     observer.observe(target);
     return () => observer.disconnect();
-  }, [loading, error, priceActive, result.produtos.length, result.total]);
+  }, [loading, error, result.produtos.length, result.total]);
   useEffect(() => {
     const change = () => setSlug(currentSlug());
     window.addEventListener("popstate", change);
@@ -103,11 +99,11 @@ export default function CatalogPage() {
   }, []);
   useEffect(() => {
     let current = true;
-    setDetail(null);
+    setDetail(previous => slug && previous?.slug === slug ? previous : null);
     if (!slug) { setDetailStatus(""); setDetailLoading(false); return; }
     setDetailLoading(true);
     setDetailStatus("Carregando produto…");
-    publicCatalog({ p_slug: slug }).then(data => {
+    vitrine({ p_slug: slug }).then(data => {
       if (!current) return;
       const product = data.produtos[0];
       if (product && directEntry.current === slug) {
@@ -121,7 +117,7 @@ export default function CatalogPage() {
       }
     }).catch(() => { if (current) setDetailStatus("Não foi possível abrir este produto. Tente novamente."); }).finally(() => { if (current) setDetailLoading(false); });
     return () => { current = false; };
-  }, [slug, retry]);
+  }, [slug, retry, revision]);
   function open(product: CatalogProduct) {
     directEntry.current = null;
     trackCatalogClick(product, 'ver_detalhes', 'lista');
@@ -171,7 +167,7 @@ export default function CatalogPage() {
               {openMenu === 'category' && <div className="catalog-menu-panel" id="catalog-category-menu" role="group" aria-label="Categorias"><p>Escolha uma categoria</p>{[{ id: '', nome: 'Todas as categorias', pai_id: null }, ...catalogCategories(result.categorias)].map(item => <button key={item.id || 'all'} type="button" className={String(item.id) === category ? 'is-current' : ''} aria-pressed={String(item.id) === category} onClick={() => { const value = String(item.id); if (value !== category) trackCatalogEvent('catalogo_filtro_categoria', { produto_categoria: item.nome }); setCategory(value); setOffset(0); menuRef.current?.querySelector<HTMLElement>('[data-catalog-trigger=category]')?.focus(); setOpenMenu(''); }}>{item.pai_id && <span aria-hidden="true">↳ </span>}{item.nome}{String(item.id) === category && <span aria-hidden="true">✓</span>}</button>)}</div>}
             </div>
             <div className="catalog-menu catalog-menu-price">
-              <button className={"catalog-menu-trigger" + (priceActive ? " is-selected" : "")} type="button" data-catalog-trigger="price" aria-expanded={openMenu === "price"} aria-controls="catalog-price-menu" onClick={() => setOpenMenu(openMenu === "price" ? "" : "price")}><span><small>Preço</small><strong>{priceActive ? (price.min === null ? "Até " + catalogMoney(price.max) : catalogMoney(price.min) + (price.max === null ? " ou mais" : " – " + catalogMoney(price.max))) : "Todos os valores"}</strong></span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m5 7.5 5 5 5-5"/></svg></button>
+              <button className={"catalog-menu-trigger" + (priceActive ? " is-selected" : "")} type="button" data-catalog-trigger="price" aria-expanded={openMenu === "price"} aria-controls="catalog-price-menu" onClick={() => setOpenMenu(openMenu === "price" ? "" : "price")}><span><small>{price.antigos ? "Preço · Clientes antigos" : "Preço · Novos clientes"}</small><strong>{priceActive ? (price.min === null ? "Até " + catalogMoney(price.max) : catalogMoney(price.min) + (price.max === null ? " ou mais" : " – " + catalogMoney(price.max))) : "Todos os valores"}</strong></span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m5 7.5 5 5 5-5"/></svg></button>
               {openMenu === "price" && <PriceFilter value={price} onApply={value => { setPrice(value); setOffset(0); }} onClose={() => { setOpenMenu(""); menuRef.current?.querySelector<HTMLElement>("[data-catalog-trigger=price]")?.focus(); }} />}
             </div>
             <div className="catalog-menu catalog-menu-sort">
@@ -180,7 +176,7 @@ export default function CatalogPage() {
             </div>
           </div>
         </div>
-        {(search || query || category || siteCategory || priceActive || order !== "novos") && <button className="catalog-clear-filters" type="button" onClick={() => {
+        {(search || query || category || siteCategory || priceActive || price.antigos || order !== "novos") && <button className="catalog-clear-filters" type="button" onClick={() => {
           setSearch(""); setQuery(""); setCategory(""); setSiteCategory(""); setPrice({ min: null, max: null }); setOrder("novos"); setOffset(0); setOpenMenu("");
         }}>Limpar filtros</button>}
         <div className="catalog-toolbar">
@@ -195,7 +191,7 @@ export default function CatalogPage() {
           <div className={`catalog-grid${view === "list" ? " catalog-list" : ""}`} aria-busy={loading}>{result.produtos.map(product => <article className="catalog-card" key={product.id}>
             <a className="catalog-card-open" href={catalogLink(product.slug, window.location.origin, publishedPages.includes(product.slug))} onClick={event => { if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); open(product); } }} aria-label={`Ver detalhes de ${product.nome}`}>
               <div className={`catalog-card-photo${product.marketplace ? ' catalog-card-photo-marketplace' : ''}`}>{product.imagens[0] || product.imagem_externa ? <img loading="lazy" decoding="async" src={product.imagens[0] ? catalogImageUrl(product.imagens[0].miniatura) : product.imagem_externa ?? undefined} alt={product.imagens[0]?.alt || product.nome} /> : <span>Imagem em breve</span>}{product.destaque && <span className="catalog-featured">Destaque</span>}</div>
-              <div className="catalog-card-copy"><p className="catalog-eyebrow">{product.categoria || "Feito em 3D"}</p><h2>{product.nome}</h2>{product.resumo && <p>{product.resumo}</p>}{!product.marketplace && <div className="catalog-price">{product.promocional_centavos != null && <del>{catalogMoney(product.preco_centavos)}</del>}<strong>{catalogMoney(product.promocional_centavos ?? product.preco_centavos)}</strong></div>}<span className="catalog-view">Ver detalhes +</span></div>
+              <div className="catalog-card-copy"><p className="catalog-eyebrow">{product.categoria || "Feito em 3D"}</p><h2>{product.nome}</h2>{product.resumo && <p>{product.resumo}</p>}<CatalogPrice product={product} /><span className="catalog-view">Ver detalhes +</span></div>
             </a>
             {product.marketplace ? (marketplaceUrl(product.link_marketplace) ? <a className="catalog-card-contact" href={marketplaceUrl(product.link_marketplace) ?? undefined} target="_blank" rel="noopener noreferrer" onClick={() => trackCatalogClick(product, 'comprar_marketplace', 'lista')}>Comprar produto ↗</a> : <span className="catalog-card-contact">Link de compra indisponível</span>) : <a className="catalog-card-contact" href={catalogWhatsapp({ ...product, pagina_publicada: publishedPages.includes(product.slug) })} target="_blank" rel="noopener noreferrer" onClick={() => trackCatalogClick(product, 'pedir_whatsapp', 'lista')}>Pedir pelo WhatsApp ↗</a>}
           </article>)}</div>

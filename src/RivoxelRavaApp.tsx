@@ -1,7 +1,9 @@
+import CatalogPrice from "./components/catalogo/CatalogPrice";
+import { useCatalogRefresh } from "./components/catalogo/useCatalogRefresh";
 import { useEffect, useState } from 'react';
 import logo from './rivoxel/assets/logo-branca.png';
 import { rivoxelUrls } from './lib/rivoxel-urls.js';
-import { catalogImageUrl, publicCatalogForSite } from './services/catalogo.js';
+import { catalogImageUrl, vitrine } from './services/catalogo.js';
 import type { CatalogProduct } from './catalogTypes';
 import home from './rivoxel/assets/pato-kratos.webp';
 
@@ -23,14 +25,16 @@ function Header() {
 }
 
 export default function App() {
+  const [next, setNext] = useState<string | null>();
+  const revision = useCatalogRefresh(next);
   const [pieces, setPieces] = useState<CatalogProduct[]>([]);
   useEffect(() => {
     let active = true;
-    publicCatalogForSite('rivoxel', { p_ordem: 'novos' })
-      .then(data => { if (active) setPieces(data.produtos.filter(piece => piece.imagens[0] || piece.imagem_externa).slice(0, 4)); })
+    vitrine({ p_marca: 'rivoxel', p_ordem: 'novos' })
+      .then(data => { if (active) { setNext(data.proxima); setPieces(data.produtos.filter(piece => piece.imagens[0] || piece.imagem_externa).slice(0, 4)); } })
       .catch(() => { if (active) setPieces([]); });
     return () => { active = false; };
-  }, []);
+  }, [revision]);
   useEffect(() => {
     if (!('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const root = document.querySelector('.site-shell');
@@ -53,7 +57,7 @@ export default function App() {
     </div>
     <main>
       <section className="collection-section section-pad" id="colecoes" aria-label="Produtos Rivoxel">
-        <div className="piece-grid">{pieces.map((piece, index) => <article className="piece" data-reveal key={piece.id}><a className="piece-image" href={urls.product(piece.slug)} aria-label={`${piece.nome}: ver detalhes`}><img src={piece.imagens[0] ? catalogImageUrl(piece.imagens[0].miniatura) : piece.imagem_externa || ''} alt={piece.imagens[0]?.alt || piece.nome} loading="lazy" /><span className="piece-index">0{index + 1}</span><span className="piece-arrow" aria-hidden="true">↗</span></a><div className="piece-heading"><h3>{piece.nome}</h3>{piece.resumo && <p>{piece.resumo}</p>}</div></article>)}</div>
+        <div className="piece-grid">{pieces.map((piece, index) => <article className="piece" data-reveal key={piece.id}><a className="piece-image" href={urls.product(piece.slug)} aria-label={`${piece.nome}: ver detalhes`}><img src={piece.imagens[0] ? catalogImageUrl(piece.imagens[0].miniatura) : piece.imagem_externa || ''} alt={piece.imagens[0]?.alt || piece.nome} loading="lazy" /><span className="piece-index">0{index + 1}</span><span className="piece-arrow" aria-hidden="true">↗</span></a><div className="piece-heading"><h3>{piece.nome}</h3>{piece.resumo && <p>{piece.resumo}</p>}{piece.oferta && <CatalogPrice product={piece} />}</div></article>)}</div>
       </section>
 
       <section className="about-rava" id="sobre" data-reveal aria-labelledby="about-title">

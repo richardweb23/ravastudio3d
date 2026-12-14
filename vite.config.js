@@ -57,6 +57,7 @@ export default defineConfig(({ mode }) => {
   },
   server: {
     host: local ? "127.0.0.1" : true,
+    fs: { deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/backups/**", "**/.local-tools/**", "**/supabase/.temp/**", "**/tmp/**"] },
   },
   };
 });

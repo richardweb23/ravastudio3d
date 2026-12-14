@@ -10,6 +10,7 @@ import { catalogCents, catalogCode, catalogSlug, marketplaceUrl } from "../../li
 import { catalogImageUrl, imageAction, removeCatalogImage, saveCatalog, unwrap, uploadCatalogImage } from "../../services/catalogo.js";
 import CatalogDialog from "./CatalogDialog.tsx";
 import ProductDetail from "./ProductDetail.tsx";
+import Promotions from "./Promotions";
 export default function CatalogEditor({ product, record, images, categories, marcas, marcaAtual, siteConfig, onClassified, onClose, onSaved }: { product: AdminData["materiais"][number]; record?: Tables<"catalogo_produtos">; images: Tables<"catalogo_imagens">[]; categories: Tables<"catalogo_categorias">[]; marcas: Tables<"marcas">[]; marcaAtual: string; siteConfig: SiteConfiguracao | null; onClassified: (entry: SiteConfiguracao["produtos"][number]) => void; onClose: () => void; onSaved: () => Promise<void> }) {
   const categoriasExperimentais = import.meta.env.VITE_SITE_CATEGORIAS_EXPERIMENTAL === 'true';
   const suggestLink = (title?: string | null) => `${catalogSlug(title?.trim() || product.nome).slice(0, 160).replace(/-$/, "") || "produto"}-${catalogCode(product.codigo)}`;
@@ -30,6 +31,7 @@ export default function CatalogEditor({ product, record, images, categories, mar
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<CatalogProduct | null>(null);
   const [formDirty, setDirty] = useState(false);
+  const [promotions, setPromotions] = useState(false);
   const atual = siteConfig?.produtos.find(c => c.produto_id === product.id);
   const [selection, setSelection] = useState<{ principal: SitePrincipal; sub: string } | null>(null);
   const principal = selection?.principal ?? atual?.principal_id;
@@ -141,6 +143,10 @@ export default function CatalogEditor({ product, record, images, categories, mar
           {field("Preço de venda (R$)", "price", { type: "number", min: 0, max: 10000000, step: ".01", required: true })}
           {field("Preço promocional (R$)", "promo", { type: "number", min: 0, max: 10000000, step: ".01" })}
         </div>
+        {saved?.status === "publicado" && <div>
+          <button type="button" disabled={dirty} onClick={() => setPromotions(true)}>Promoções deste produto</button>
+          {dirty && <small> Salve as alterações para revisar as promoções.</small>}
+        </div>}
         <label>Descrição completa<textarea rows={5} maxLength={10000} required={form.status === "publicado"} value={form.descricao} onChange={e => change("descricao", e.target.value)} /></label>
         <label>Descrição resumida<textarea rows={2} maxLength={300} value={form.resumo} onChange={e => change("resumo", e.target.value)} /></label>
         <div className="form-grid">
@@ -198,5 +204,6 @@ export default function CatalogEditor({ product, record, images, categories, mar
       });
     }}>Remover do catálogo e excluir imagens</button>}
     {preview && <ProductDetail product={preview} preview onClose={() => setPreview(null)} />}
+    {promotions && <Promotions productId={product.id} onClose={() => setPromotions(false)} />}
   </CatalogDialog>;
 }

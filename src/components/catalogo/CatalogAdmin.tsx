@@ -13,6 +13,7 @@ import DataTable from "../DataTable.tsx";
 import ProdutoForm from "../ProdutoForm.tsx";
 import CatalogDialog from "./CatalogDialog.tsx";
 import CatalogEditor from "./CatalogEditor.tsx";
+import Promotions from "./Promotions";
 import MarketplaceEditor from "./MarketplaceEditor.tsx";
 import SiteCatalogCategories from "./SiteCatalogCategories.tsx";
 import { catalogSiteLink } from "../../lib/rivoxel-urls.js";
@@ -35,6 +36,7 @@ export default function CatalogAdmin({ materiais, locais, onSaved, show }: Pick<
   const [creating, setCreating] = useState(false);
   const [marketEditing, setMarketEditing] = useState<Tables<"catalogo_indicacoes"> | "new" | null>(null);
   const [categoryModal, setCategoryModal] = useState(false);
+  const [promotions, setPromotions] = useState(false);
   const [categoryBrand, setCategoryBrand] = useState("");
   const [categoryParent, setCategoryParent] = useState("");
   const [categoryEdit, setCategoryEdit] = useState<Pick<Tables<"catalogo_categorias">, "nome" | "slug" | "ativa"> & Partial<Pick<Tables<"catalogo_categorias">, "id" | "marketplace">>>({ nome: "", slug: "", ativa: true });
@@ -99,7 +101,8 @@ export default function CatalogAdmin({ materiais, locais, onSaved, show }: Pick<
   }
   return <div className="catalog-admin">
     <Header title="Catálogo" subtitle="Publique seus produtos no site, independentemente do estoque." />
-    <div className="actions"><button className="primary" onClick={() => setCreating(true)}>Novo produto</button><button onClick={() => setMarketEditing("new")}>Nova indicação Marketplace</button><button onClick={() => setCategoryModal(true)}>Gerenciar categorias</button><a href="/catalogo/" target="_blank" rel="noopener noreferrer">Abrir catálogo público ↗</a></div>
+    <div className="actions"><button className="primary" onClick={() => setCreating(true)}>Novo produto</button><button onClick={() => setMarketEditing("new")}>Nova indicação Marketplace</button><button onClick={() => setCategoryModal(true)}>Gerenciar categorias</button><button onClick={() => setPromotions(true)}>Promoções</button><a href="/catalogo/" target="_blank" rel="noopener noreferrer">Abrir catálogo público ↗</a></div>
+    {promotions && <Promotions onClose={() => setPromotions(false)} />}
     {categoriasExperimentais && <SiteCatalogCategories config={siteConfig} open={categoryModal} onClose={() => setCategoryModal(false)} onConfig={setSiteConfig} itens={[...data.products.map(p => ({ id: p.material_id, nome: p.titulo || materiais.find(m => m.id === p.material_id)?.nome || 'Produto', tipo: 'produto' as const })), ...data.indicacoes.map(i => ({ id: i.material_id, nome: i.titulo, tipo: 'indicacao' as const }))]} />}
     {error && <p role="alert" className="catalog-admin-error">{error} <button disabled={busy} onClick={() => refresh().catch(() => {})}>Tentar novamente</button></p>}
     <section className="panel table-panel">

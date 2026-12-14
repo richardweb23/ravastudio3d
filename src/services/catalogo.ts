@@ -9,15 +9,14 @@ export async function unwrap<T>(request: PromiseLike<{ data: T; error: unknown }
   return data;
 }
 export const catalogImageUrl = (path?: string | null) => path ? bucket().getPublicUrl(path).data.publicUrl : "";
+export const vitrine = (params: import("../promocoes").BuscaVitrine) =>
+  unwrap(requireSupabase().rpc("vitrine_promocoes", params).throwOnError());
 export const publicCatalog = async (params: Database["public"]["Functions"]["catalogo_publico"]["Args"]): Promise<CatalogResult> => {
   if (!supabase) throw Error("Catálogo indisponível. Tente novamente mais tarde.");
   return supabase.rpc("catalogo_publico", params).then(result => { if (result.error) throw result.error; return result.data; });
 };
 export const publicCatalogForBrand = async (brand: "rava" | "rivoxel", params: Omit<Database["public"]["Functions"]["catalogo_publico_marca"]["Args"], "p_marca">): Promise<CatalogResult> => {
-  if (!supabase) throw Error("Catálogo indisponível. Tente novamente mais tarde.");
-  const result = await supabase.rpc("catalogo_publico_marca", { ...params, p_marca: brand });
-  if (result.error) throw result.error;
-  return result.data;
+  return vitrine({ ...params, p_marca: brand });
 };
 /** Contrato novo, ainda não conectado às páginas enquanto a proposta não for implantada. */
 export const publicCatalogForSite = async (principal: "rava" | "rivoxel", params: { p_busca?: string; p_subcategoria_id?: string; p_ordem?: string; p_offset?: number; p_slug?: string }): Promise<CatalogResult> => {

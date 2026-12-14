@@ -155,6 +155,7 @@ test('catálogo: códigos, histórico, permissões, publicação, aliases e cicl
  // remoção até uma reversão específica dessas dependências ser executada.
  await assert.rejects(db.exec(down), /depend/i);
  await db.exec('rollback');
+ await db.exec(readFileSync('supabase/rollback/202612140001_promocoes.sql','utf8'));
  await db.exec(`drop trigger catalogo_validar_pai on public.catalogo_categorias;
    drop trigger catalogo_validar_marca_hierarquia on public.marca_categorias_catalogo;
    drop function public.validar_pai_categoria_site();

@@ -27,6 +27,10 @@ type CatalogRpc = PublicSchema["Functions"]["catalogo_publico"];
 export type AppDatabase = Omit<Database, "public"> & {
   public: Omit<PublicSchema, "Functions"> & {
     Functions: Omit<Functions, "catalogo_publico" | "catalogo_publico_marca" | "financeiro_resumo" | "financeiro_extrato" | keyof NullableRpc> & { [K in keyof NullableRpc]: NullArgs<Functions[K], NullableRpc[K]> } & {
+      painel_promocoes: { Args: Record<string, never>; Returns: import("./promocoes").Painel };
+      previa_promocao: { Args: {p_dados: import("./promocoes").Campanha}; Returns: import("./promocoes").Previa };
+      salvar_promocao: { Args: {p_dados: import("./promocoes").Campanha; p_revisao: string; p_encerrar?: boolean}; Returns: string };
+      vitrine_promocoes: { Args: import("./promocoes").BuscaVitrine; Returns: import("./catalogTypes").CatalogResult };
       financeiro_resumo: Omit<Functions["financeiro_resumo"], "Returns"> & { Returns: CashSummary };
       financeiro_extrato: Omit<Functions["financeiro_extrato"], "Returns"> & { Returns: Movement[] };
       catalogo_publico: Omit<CatalogRpc, "Returns"> & { Returns: import("./catalogTypes").CatalogResult };

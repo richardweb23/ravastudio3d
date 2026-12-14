@@ -1,0 +1,52 @@
+.catalog-dialog:has(.promo-edit) { width:min(1130px,calc(100% - 24px)); }
+.promo-edit,.promo-list { font-size:14px; line-height:1.45; }
+.promo-edit fieldset { padding:0; margin:0; border:0; min-width:0; display:grid; gap:16px; }
+.promo-edit label { display:grid; gap:5px; font-weight:600; font-size:13px; }
+.promo-edit input, .promo-edit select { display:block; width:100%; min-width:0; color:#2c241d; background:white; padding:9px 10px; border:1px solid #cfc4b6; border-radius:8px; height:42px; font-size:14px; }
+.promo-fields { display:grid; grid-template-columns:2fr 1fr 1fr; gap:15px; align-items:end; }
+.promo-brands, .promo-dates, .promo-edit label.promo-check,.promo-toolbar,.promo-list article,.promo-edit footer { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
+.promo-dates { padding:14px; background:#f2ece4; border-radius:12px; align-items:end; }
+.promo-dates small { align-self:center; }
+.promo-dates label { flex:1; min-width:170px; }
+.promo-edit label.promo-check { flex-wrap:nowrap; gap:7px; cursor:pointer; }
+.promo-edit input[type=checkbox] { height:17px; width:17px; flex:none; accent-color:#473521; }
+.promo-toolbar,.promo-list article { justify-content:space-between; }
+.promo-list article { padding:18px 0; border-top:1px solid #ded4c7; }
+.promo-empty { background:#f4eee6; border-radius:12px; text-align:center; padding:36px 18px; }
+.promo-toolbar p,.promo-toolbar>div { flex:1; min-width:160px; }
+.promo-toolbar input,.promo-toolbar select { width:auto; max-width:100%; }
+.promo-edit h3,.promo-list h3 { margin:0; font-size:18px; overflow-wrap:anywhere; }
+.promo-list small,.promo-edit small { display:block; color:#645747; font-size:12px; }
+.promo-scroll { overflow:auto; max-height:45vh; border-radius:12px; border:1px solid #e0d6c9; }
+.promo-scroll table { width:100%; min-width:740px; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+.promo-scroll th,.promo-scroll td { padding:12px; text-align:left; color:#322920; white-space:normal; }
+.promo-scroll th { position:sticky; top:0; background:#efe7dc; z-index:1; font-size:12px; }
+.promo-scroll td { vertical-align:top; border-top:1px solid #e6dccf; background:white; }
+.promo-scroll td:first-child { width:30%; overflow-wrap:anywhere; }
+.promo-scroll td:nth-child(3) { width:205px; }
+.promo-scroll td strong { display:block; }
+.promo-scroll td del { color:#766858; font-size:12px; }
+.promo-scroll .promo-check,.promo-scroll .promo-flag { margin-top:7px; font-size:12px; }
+.promo-scroll .promo-rate { width:94px; margin-bottom:6px; }
+.promo-scroll .promo-flag { display:inline-block; background:#fff0cc; padding:3px 6px; border-radius:5px; color:#774714; font-weight:600; }
+.promo-scroll[aria-busy=true] td>strong:not(:first-child),.promo-scroll[aria-busy=true] td:nth-last-child(-n+2)>strong { opacity:.45; }
+.promo-edit footer { position:sticky; bottom:0; background:#fbf8f3; padding:14px 0; border-top:1px solid #dfd5c8; margin-top:12px; justify-content:flex-end; z-index:2; }
+.promo-edit footer button,.promo-list button { padding:10px 14px; font-size:14px; font-weight:600; cursor:pointer; border-radius:9px; }
+.promo-edit footer button:not(.primary),.promo-list button:not(.primary) { background:white; color:#433628; border:1px solid #cfc4b6; }
+.promo-edit footer div { flex:1; color:#922e1f; }
+@media(max-width:740px) {
+  .promo-fields { grid-template-columns:1fr 1fr; gap:10px; }
+  .promo-fields>label:first-child,.promo-scroll td:nth-child(3) { grid-column:1/-1; }
+  .promo-scroll table,.promo-scroll tbody { display:block; min-width:0; }
+  .promo-scroll thead { display:none; }
+  .promo-scroll tr { display:grid; grid-template-columns:1fr 1fr; background:white; padding:12px; border-bottom:3px solid #ecdfd1; }
+  .promo-scroll td { display:block; padding:6px; border:none; min-width:0; }
+  .promo-scroll td:first-child,.promo-scroll td:nth-child(3) { width:100%; }
+  .promo-scroll td:nth-child(2):before,.promo-scroll td:nth-child(4):before,.promo-scroll td:nth-child(5):before { display:block; font-size:12px; color:#655540; }
+  .promo-scroll td:nth-child(2):before { content:"Preço atual"; }
+  .promo-scroll td:nth-child(4):before { content:"Novos"; }
+  .promo-scroll td:nth-child(5):before { content:"Antigos"; }
+  .promo-edit footer { gap:6px; }
+  .promo-edit footer div:not(:empty) { flex-basis:100%; }
+  .promo-toolbar input,.promo-toolbar select { width:100%; }
+}

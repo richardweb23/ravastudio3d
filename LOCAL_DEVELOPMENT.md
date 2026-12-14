@@ -35,6 +35,14 @@ Substitua o e-mail pelo usuário de teste criado. Entre no sistema local com ess
 
 Depois de adicionar uma migração, reaplique-a no ambiente local com reset somente quando puder descartar os dados fictícios. Não publique `development/.env`. O build normal de produção continua usando a configuração da raiz/CI; não publique um build feito com `--mode localtest`.
 
+## Promoções do catálogo
+
+Use `npm run dev:local` e abra [Catálogo do site](http://127.0.0.1:5173/gestao/#/catalogo) com a conta de teste. O botão **Promoções** abre as campanhas ativas e agendadas. Em **Nova campanha**, confira os dois preços antes de ativar. Para testar sem mudar os preços da vitrine, feche a prévia sem salvar.
+
+A migração `supabase/migrations/202612140001_promocoes.sql` suporta dois modelos de catálogo. Em uma cópia que já possui `site_classificacao_produtos` e `site_catalogo_publico`, use `VITE_SITE_CATEGORIAS_EXPERIMENTAL=true` no arquivo local `development/.env.localtest.local`. Em um banco criado apenas pelas migrações do repositório, mantenha essa opção desativada para usar `marca_materiais`. Confira a URL local e a porta da instância antes de testar.
+
+Para verificar as regras sem modificar os dados do Supabase, execute `node --test tests/promocoes-db.test.mjs tests/catalogo-db.test.mjs`. Os testes criam bancos temporários e verificam preços, permissões, agendamentos, exceções, filtros e a ordem de reversão das migrações.
+
 ## Antes de produção
 
 Valide o login, as permissões e os fluxos afetados no ambiente local, além de `npm run check`. Faça backup de produção e aplique as migrações aprovadas antes do frontend que depende delas. O workflow atual publica o frontend ao enviar commits à branch `main`, mas não migra o banco automaticamente. Trabalhe em uma branch de desenvolvimento até concluir os testes.

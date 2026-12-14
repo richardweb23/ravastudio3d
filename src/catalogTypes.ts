@@ -11,12 +11,14 @@ export type CatalogProduct = Pick<Tables<"catalogo_produtos">,
   categoria: string | null;
   categoria_id?: string | null;
   preco_centavos: number | null;
+  oferta?: import("./promocoes").Oferta | null;
   marketplace: boolean;
   imagem_externa?: string | null;
   imagens: CatalogImage[];
   pagina_publicada?: boolean;
 };
 export interface CatalogResult {
+  proxima?: string | null;
   produtos: CatalogProduct[];
   categorias: (Pick<Tables<"catalogo_categorias">, "id" | "nome"> & { pai_id?: string | null })[];
   total: number;
