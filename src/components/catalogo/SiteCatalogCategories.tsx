@@ -1,3 +1,4 @@
+import { useActionDialog } from "../../hooks/useActionDialog";
 import { useCallback, useEffect, useState } from 'react';
 import { errorMessage } from '../../adminTypes';
 import { requireSupabase } from '../../supabase';
@@ -8,6 +9,7 @@ import CatalogDialog from './CatalogDialog';
 type Item = { id: string; nome: string; tipo: 'produto' | 'indicacao' };
 
 export default function SiteCatalogCategories({ open, onClose, itens, config, onConfig }: { config: SiteConfiguracao | null; open: boolean; onClose: () => void; itens: Item[]; onConfig: (config: SiteConfiguracao) => void }) {
+  const { confirmAction } = useActionDialog();
   const [principal, setPrincipal] = useState<SitePrincipal>('rava');
   const [classPrincipal, setClassPrincipal] = useState<SitePrincipal | ''>('');
   const [nome, setNome] = useState('');
@@ -67,8 +69,12 @@ export default function SiteCatalogCategories({ open, onClose, itens, config, on
       <ul className="catalog-category-list">{list.map(c => <li key={c.id}>
         <span>{c.nome} · {c.ativa ? 'Ativa' : 'Inativa'}</span>
         <div className="actions"><button type="button" disabled={busy} onClick={() => { setEditId(c.id); setNome(c.nome); document.getElementById('site-subcategory-name')?.focus(); }}>Renomear</button>
-        <button type="button" disabled={busy} onClick={() => {
-          if (c.ativa && !window.confirm('Desativar esta subcategoria? Os produtos associados deixarão de aparecer no site enquanto ela estiver inativa.')) return;
+        <button type="button" disabled={busy} onClick={async () => {
+          if (c.ativa && !await confirmAction({
+            title: "Desativar subcategoria?",
+            message: `Os produtos associados a “${c.nome}” deixarão de aparecer no site enquanto a subcategoria estiver inativa.`,
+            confirmLabel: "Desativar",
+          })) return;
           void run(async () => { const { error: failure } = await requireSupabase().rpc('site_salvar_subcategoria', { p_id: c.id, p_principal_id: c.principal_id, p_nome: c.nome, p_ativa: !c.ativa }); if (failure) throw failure; }, 'Subcategoria atualizada.');
         }}>{c.ativa ? 'Desativar' : 'Ativar'}</button>
       </div></li>)}</ul>

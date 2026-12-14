@@ -1,3 +1,4 @@
+import { useActionDialog } from "../../hooks/useActionDialog";
 import type { SiteConfiguracao, SitePrincipal } from "../../siteCatalogTypes";
 import type { AdminData } from "../../adminTypes";
 import { errorMessage } from "../../adminTypes";
@@ -12,6 +13,7 @@ import CatalogDialog from "./CatalogDialog.tsx";
 import ProductDetail from "./ProductDetail.tsx";
 import Promotions from "./Promotions";
 export default function CatalogEditor({ product, record, images, categories, marcas, marcaAtual, siteConfig, onClassified, onClose, onSaved }: { product: AdminData["materiais"][number]; record?: Tables<"catalogo_produtos">; images: Tables<"catalogo_imagens">[]; categories: Tables<"catalogo_categorias">[]; marcas: Tables<"marcas">[]; marcaAtual: string; siteConfig: SiteConfiguracao | null; onClassified: (entry: SiteConfiguracao["produtos"][number]) => void; onClose: () => void; onSaved: () => Promise<void> }) {
+  const { confirmAction, requestValue } = useActionDialog();
   const categoriasExperimentais = import.meta.env.VITE_SITE_CATEGORIAS_EXPERIMENTAL === 'true';
   const suggestLink = (title?: string | null) => `${catalogSlug(title?.trim() || product.nome).slice(0, 160).replace(/-$/, "") || "produto"}-${catalogCode(product.codigo)}`;
   const [saved, setSaved] = useState<Tables<"catalogo_produtos"> | null | undefined>(record);
@@ -97,7 +99,12 @@ export default function CatalogEditor({ product, record, images, categories, mar
     setDirty(false);
     await onSaved();
   }
-  function close() { if (!dirty || window.confirm("Sair sem salvar as alterações do produto?")) onClose(); }
+  async function close() {
+    if (!dirty || await confirmAction({
+      title: "Sair sem salvar?", message: "As alterações deste produto serão descartadas.",
+      cancelLabel: "Continuar editando", confirmLabel: "Sair sem salvar", destructive: true,
+    })) onClose();
+  }
   async function upload(files: File[], replace: Tables<"catalogo_imagens"> | null = null) {
     if (!files.length) return;
     await run(async () => {
@@ -180,18 +187,30 @@ export default function CatalogEditor({ product, record, images, categories, mar
         <strong>{index === 0 ? "Principal" : `Foto ${index + 1}`}</strong>
         <div className="actions"><button disabled={busy || index === 0} onClick={() => reorder(index, index - 1)} aria-label={`Mover foto ${index + 1} para antes`}>←</button><button disabled={busy || index === ready.length - 1} onClick={() => reorder(index, index + 1)} aria-label={`Mover foto ${index + 1} para depois`}>→</button><button disabled={busy || index === 0} onClick={() => reorder(index, 0)}>Principal</button></div>
         <label className="catalog-replace">Substituir foto<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e => { upload(Array.from(e.target.files ?? []), image); e.target.value = ""; }} /></label>
-        <div className="actions"><button disabled={busy} onClick={() => {
-          const alt = window.prompt("Descrição da foto para acessibilidade", image.alt);
+        <div className="actions"><button disabled={busy} onClick={async () => {
+          const alt = await requestValue({
+            title: "Descrição da foto", inputLabel: "Descrição para acessibilidade",
+            initialValue: image.alt, confirmLabel: "Salvar descrição",
+          });
           if (alt !== null) run(async () => { await imageAction("alt", product.id, image.id, { alt }); await onSaved(); });
-        }}>Descrição</button><button disabled={busy} onClick={() => { if (window.confirm("Excluir esta imagem?")) run(async () => { try { await removeCatalogImage(image); } finally { await onSaved(); } }); }}>Excluir</button></div>
+        }}>Descrição</button><button disabled={busy} onClick={async () => { if (await confirmAction({
+          title: "Excluir esta imagem?", confirmLabel: "Excluir imagem", destructive: true,
+        })) run(async () => { try { await removeCatalogImage(image); } finally { await onSaved(); } }); }}>Excluir</button></div>
       </article>)}</div>
-      {images.filter(i => i.estado !== "pronta").map(image => <div className="catalog-pending" key={image.id}><span>{image.arquivo} — {image.estado === "enviando" ? "envio pendente" : "limpeza pendente"}</span><button disabled={busy} onClick={() => { if (window.confirm("Limpar este envio? Verifique se ninguém está enviando esta foto em outra aba.")) run(async () => { try { await removeCatalogImage(image); } finally { await onSaved(); } }); }}>Limpar envio</button></div>)}
+      {images.filter(i => i.estado !== "pronta").map(image => <div className="catalog-pending" key={image.id}><span>{image.arquivo} — {image.estado === "enviando" ? "envio pendente" : "limpeza pendente"}</span><button disabled={busy} onClick={async () => { if (await confirmAction({
+        title: "Limpar este envio?", message: "Verifique se ninguém está enviando esta foto em outra aba.",
+        confirmLabel: "Limpar envio", destructive: true,
+      })) run(async () => { try { await removeCatalogImage(image); } finally { await onSaved(); } }); }}>Limpar envio</button></div>)}
     </section>
     <p role="status" aria-live="polite">{busy ? message || "Salvando…" : message}</p>
     {busy && <progress aria-label={message || "Salvando"} />}
     {error && <p role="alert" className="catalog-admin-error">{error}</p>}
-    {saved && <button disabled={busy} className="catalog-delete" onClick={() => {
-      if (window.confirm("Remover os dados do catálogo e todas as imagens? O produto da Gestão e seu histórico serão preservados.")) run(async () => {
+    {saved && <button disabled={busy} className="catalog-delete" onClick={async () => {
+      if (await confirmAction({
+        title: "Remover do catálogo?",
+        message: "Os dados do catálogo e todas as imagens serão removidos. O produto da Gestão e seu histórico serão preservados.",
+        confirmLabel: "Remover", destructive: true,
+      })) run(async () => {
         if (saved.status === "publicado") {
           const hidden = await saveCatalog(product.id, { ...saved, status: "inativo" }, saved.versao);
           setSaved(hidden); setForm(current => ({ ...current, status: "inativo" }));

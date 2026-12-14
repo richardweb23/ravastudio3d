@@ -1,3 +1,4 @@
+import { useActionDialog } from "../../hooks/useActionDialog";
 import type { Show } from "../../adminTypes";
 import type { Tables } from "../../database.types";
 type Navigate = (page: string) => void;
@@ -255,6 +256,7 @@ const emptyExpense = {
 };
 
 function Expenses({ data, socios, onReload, show }: WithData & Mutations) {
+  const { requestValue } = useActionDialog();
   const [form, setForm] = useState(emptyExpense);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -299,7 +301,11 @@ function Expenses({ data, socios, onReload, show }: WithData & Mutations) {
     reset(); onReload();
   }
   async function cancelExpense(item: Expense) {
-    const motivo = window.prompt(`Cancelar “${item.nome}”? As contas serão canceladas e as baixas serão estornadas. Informe o motivo:`);
+    const motivo = await requestValue({
+      title: "Cancelar compra?", message: `As contas de “${item.nome}” serão canceladas e as baixas serão estornadas.`,
+      inputLabel: "Motivo do cancelamento", required: true, destructive: true,
+      cancelLabel: "Voltar", confirmLabel: "Cancelar compra",
+    });
     if (motivo === null) return;
     if (!motivo.trim()) return show("Informe o motivo do cancelamento.", "error");
     const { error } = await requireSupabase().rpc("cancelar_despesa_financeira", { p_despesa_id: item.id, p_motivo: motivo.trim() });
@@ -518,6 +524,7 @@ function Categories({ data, onReload, show }: {data: FinanceData} & Mutations) {
 }
 
 export default function FinanceiroModule({ page, onNavigate, show, onDataChanged }: { page: string; onNavigate: Navigate; show: Show; onDataChanged?: () => void }) {
+  const { confirmAction } = useActionDialog();
   const [data, setData] = useState<FinanceData>({ socios: [], categorias: [], cartoes: [], despesas: [], parcelas: [] });
   const [loading, setLoading] = useState(true);
   const [payment, setPayment] = useState<Parcela[] | null>(null);
@@ -540,7 +547,7 @@ export default function FinanceiroModule({ page, onNavigate, show, onDataChanged
   const title = pageTitles[page] || pageTitles.financeiro;
   async function handlePay(ids: string[], isPaid = false) {
     if (!isPaid) return setPayment(ids.map((id) => data.parcelas.find((item) => item.id === id)).filter(item => item != null));
-    if (!window.confirm("Desfazer a baixa desta parcela?")) return;
+    if (!await confirmAction({ title: "Desfazer a baixa desta parcela?", confirmLabel: "Desfazer baixa" })) return;
     const { error } = await requireSupabase().rpc("excluir_pagamentos_parcela", { p_parcela_id: ids[0] });
     if (error) return show(error.message, "error"); show("Baixa desfeita."); load();
   }

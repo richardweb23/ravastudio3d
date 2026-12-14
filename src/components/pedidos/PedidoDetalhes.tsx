@@ -1,5 +1,7 @@
+import { useActionDialog } from "../../hooks/useActionDialog";
+import { orderName, type orderFinancial } from "../../lib/orderBoard.js";
 import ProductLabel from "../ProductLabel";
-import type { Order, OrderItem, Subtask } from "../../adminTypes";
+import type { AdminData, Order, OrderItem, Subtask } from "../../adminTypes";
 import { errorMessage } from "../../adminTypes";
 import type { OrderActions } from "../../adminTypes";
 import OrderSubtasks from "./OrderSubtasks.tsx";
@@ -11,7 +13,8 @@ import { formatMoney, formatNumber } from "../../lib/formatters.js";
 
 const dateLabel = (value?: string | null) => value ? new Date(`${value}T12:00:00`).toLocaleDateString("pt-BR") : "Não informada";
 
-export default function PedidoDetalhes({ order, items, financial, onClose, onItemStatusChange, onDeliveryDateSave, onDescriptionSave, onLinksSave, subtasks = [], onSubtaskChange, onSituationSave, onStatusChange }: OrderActions & { order: Order; items: OrderItem[]; financial: { paid: number; balance: number; status: string }; onClose: () => void; subtasks?: Subtask[] }) {
+export default function PedidoDetalhes({ order, items, locais = [], financial, onClose, onItemStatusChange, onDeliveryDateSave, onDescriptionSave, onLinksSave, subtasks = [], onSubtaskChange, onSituationSave, onStatusChange }: OrderActions & { order: Order; items: OrderItem[]; locais?: AdminData["locais"]; financial: ReturnType<typeof orderFinancial>; onClose: () => void; subtasks?: Subtask[] }) {
+  const { confirmAction } = useActionDialog();
   const dialog = useRef<HTMLDialogElement>(null);
   const saving = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -89,12 +92,54 @@ export default function PedidoDetalhes({ order, items, financial, onClose, onIte
       setBusy(false);
     }
   }
-  async function changeCompletion(item: OrderItem, checked: boolean) {
-    if (saving.current) return;
+  const [pendingItemId, setPendingItemId] = useState<string | null>(null);
+  const pendingItem = items.find(item => item.id === pendingItemId && !item.concluido);
+  const [completionMessage, setCompletionMessage] = useState<{ text: string; error: boolean } | null>(null);
+  async function changeCompletion(item: OrderItem, checked: boolean, localId?: string) {
+    if (!onItemStatusChange || saving.current) return;
     saving.current = true;
     setBusy(true);
-    try { await onItemStatusChange?.(item, checked); }
-    finally { saving.current = false; setBusy(false); }
+    setCompletionMessage(null);
+    try {
+      const preview = await onItemStatusChange(item, checked, localId);
+      if (preview.escolher_local) {
+        setPendingItemId(item.id);
+        return;
+      }
+      setPendingItemId(null);
+      if (preview.sem_alteracao) {
+        setCompletionMessage({ text: "O item já foi atualizado. Confira a situação atual.", error: false });
+        return;
+      }
+      const quantity = (checked ? preview.quantidade_adicionada : preview.quantidade_retirada) ?? 0;
+      const product = [item.materiais?.nome || "Produto", item.subtitulo].filter(Boolean).join(" · ");
+      const location = preview.local_nome || "estoque de saída";
+      const movement = checked
+        ? `O produto vai entrar no estoque “${location}” (${formatNumber(quantity)} un.).`
+        : `O produto vai sair do estoque “${location}” (${formatNumber(quantity)} un.).`;
+      const noMovement = checked
+        ? `Já há saldo suficiente em “${location}”. Nenhuma unidade será adicionada.`
+        : "Este item não gerou entrada na conclusão. Nenhuma unidade será retirada.";
+      setBusy(false);
+      if (!await confirmAction({
+        title: checked ? "Marcar como concluído?" : "Desmarcar item concluído?",
+        message: [product, quantity ? movement : noMovement].join("\n\n"),
+        confirmLabel: checked ? "Concluir item" : "Desmarcar item",
+        destructive: !checked && quantity > 0,
+      })) return;
+      setBusy(true);
+
+      const result = await onItemStatusChange(item, checked, preview.local_id ?? undefined, quantity);
+      const text = result.sem_alteracao ? "O item já foi atualizado. Estoque mantido."
+        : quantity ? `${checked ? "Entrada" : "Saída"} de ${formatNumber(quantity)} un. em ${location}.`
+        : `${checked ? "Item concluído" : "Item desmarcado"}. Estoque mantido.`;
+      setCompletionMessage({ text, error: false });
+    } catch (error) {
+      setCompletionMessage({ text: errorMessage(error, "Não foi possível atualizar o item."), error: true });
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
   }
   useEffect(() => {
     const node = dialog.current;
@@ -105,7 +150,7 @@ export default function PedidoDetalhes({ order, items, financial, onClose, onIte
   return <dialog ref={dialog} className="panel modal-card order-details-dialog" aria-labelledby="order-details-title" onCancel={event => { event.preventDefault(); if (!saving.current) onClose(); }}>
     <div className="order-dialog-layout" inert={busy} aria-busy={busy}>
     <div className="modal-heading">
-      <div><h2 id="order-details-title">Detalhes do pedido</h2><p>{order.cliente}</p></div>
+      <div><h2 id="order-details-title">Detalhes do pedido</h2><p>{orderName(order)}</p></div>
       <button autoFocus type="button" className="close-modal" aria-label="Fechar detalhes" onClick={onClose}>×</button>
     </div>
     <div className="order-dialog-body">
@@ -129,11 +174,26 @@ export default function PedidoDetalhes({ order, items, financial, onClose, onIte
     <div className="table-wrap"><table className="order-details-items">
       <thead><tr><th scope="col">Item</th><th scope="col">Quantidade</th><th scope="col">Valor unitário</th><th scope="col">Subtotal</th>{onItemStatusChange && <th scope="col">Concluído</th>}</tr></thead>
       <tbody>{items.length ? items.map(item => <tr key={item.id}>
-        <td><ProductLabel productId={item.material_id}><strong>{item.materiais?.nome || "Produto"}</strong></ProductLabel>{item.subtitulo && <small>{item.subtitulo}</small>}<small>Estoque: {item.locais_estoque?.nome || order.locais_estoque?.nome || "Estoque principal"} · Caixa: {item.caixa || (order.status === 'entregue' ? 'Conforme venda' : 'Definir na entrega')}</small></td>
+        <td><ProductLabel productId={item.material_id}><strong>{item.materiais?.nome || "Produto"}</strong></ProductLabel>{item.subtitulo && <small>{item.subtitulo}</small>}<small>Estoque: {item.locais_estoque?.nome || order.locais_estoque?.nome || (order.status === "entregue" ? "Estoque principal" : "Automático entre os principais")} · Caixa: {item.caixa || (order.status === 'entregue' ? 'Conforme venda' : 'Definir na entrega')}</small>
+          {order.origem_venda === "local" && <small>{item.comissao_centavos == null ? "Comissão pendente" : "Comissão por unidade · " + formatMoney(item.comissao_centavos/100)}</small>}
+        </td>
         <td>{formatNumber(item.quantidade)}</td><td>{formatMoney(item.preco_unitario)}</td><td>{formatMoney(Number(item.quantidade) * Number(item.preco_unitario))}</td>
-        {onItemStatusChange && <td><input className="order-item-completed" type="checkbox" checked={Boolean(item.concluido)} disabled={busy || order.status === "entregue"} aria-label={`Concluído: ${item.materiais?.nome || "Produto"} ${item.subtitulo || ""}`} onChange={event => changeCompletion(item, event.target.checked)} /></td>}
+        {onItemStatusChange && <td><input className="order-item-completed" type="checkbox" checked={Boolean(item.concluido)} disabled={busy || !!pendingItem || order.status === "entregue"} aria-label={`Concluído: ${item.materiais?.nome || "Produto"} ${item.subtitulo || ""}`} onChange={event => changeCompletion(item, event.target.checked)} /></td>}
       </tr>) : <tr><td colSpan={onItemStatusChange ? 5 : 4}>Nenhum item neste pedido.</td></tr>}</tbody>
     </table></div>
+    {onItemStatusChange && order.status !== "entregue" && <div className="order-production">
+      {items.some(item => !item.concluido) && <strong>Para entregar, marque todos os itens como Concluído.</strong>}
+      <small>Marcar adiciona apenas o que falta. Desmarcar retira só a quantidade adicionada pelo item.</small>
+      {pendingItem && <div role="group" aria-labelledby="production-location">
+        <strong id="production-location">Escolha o estoque de saída para concluir {pendingItem.materiais?.nome || "o item"} {pendingItem.subtitulo}</strong>
+        <div className="actions">
+          {locais.filter(local => local.ativo && local.tipo === "principal").map(local =>
+            <button type="button" className="primary" key={local.id} disabled={busy} onClick={() => changeCompletion(pendingItem, true, local.id)}>{local.nome}</button>)}
+          <button type="button" disabled={busy} onClick={() => { setPendingItemId(null); setCompletionMessage(null); }}>Cancelar</button>
+        </div>
+      </div>}
+      {completionMessage && <strong role={completionMessage.error ? "alert" : "status"}>{completionMessage.text}</strong>}
+    </div>}
     </section>
     <section className="order-details-section order-details-financial" aria-labelledby="order-financial-title">
     <h3 id="order-financial-title">Resumo financeiro</h3>
@@ -142,6 +202,10 @@ export default function PedidoDetalhes({ order, items, financial, onClose, onIte
       <div><dt>Total do pedido</dt><dd>{formatMoney(order.valor_total)}</dd></div>
       <div><dt>Status pagamento</dt><dd><StatusBadge value={financial.status}>{financial.status === "pago" ? "Quitado" : financial.status === "parcial" ? "Parcial" : "Pendente"}</StatusBadge></dd></div>
       <div><dt>Pago</dt><dd>{formatMoney(financial.paid)}</dd></div>
+      {financial.retained > 0 && <>
+        <div><dt>Recebido no caixa</dt><dd>{formatMoney(financial.received)}</dd></div>
+        <div><dt>Comissão descontada</dt><dd>{formatMoney(financial.retained)}</dd></div>
+      </>}
       <div><dt>Restante</dt><dd className={financial.balance ? "negative" : ""}>{formatMoney(financial.balance)}</dd></div>
     </dl>
     </section>

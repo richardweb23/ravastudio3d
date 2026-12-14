@@ -1,3 +1,4 @@
+import { useActionDialog } from "../hooks/useActionDialog";
 import ProductLabel from "./ProductLabel";
 import type { AdminData, Show, Sale, ChangeEvent } from "../adminTypes";
 import { errorMessage } from "../adminTypes";
@@ -8,6 +9,7 @@ import { requireSupabase } from "../supabase.js";
 import { formatMoney, formatNumber, today } from "../lib/formatters.js";
 
 export default function VendaActionModal({ sale, mode, locais, vendedores, onClose, onSaved, show }: { sale: Sale; mode: string; locais: AdminData["locais"]; vendedores: AdminData["vendedores"]; onClose: () => void; onSaved: () => void; show: Show }) {
+  const { confirmAction } = useActionDialog();
   const dialog = useRef<HTMLDialogElement>(null);
   const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -32,7 +34,10 @@ export default function VendaActionModal({ sale, mode, locais, vendedores, onClo
     const confirmation = paymentOnly ? "Confirmar pagamento como " + (form.pago === "true" ? "pago" : "pendente") + " e atualizar o caixa?" : returning
       ? "Devolver todas as " + formatNumber(sale.quantidade) + " unidades ao local selecionado e descontar " + formatMoney(Number(sale.quantidade) * Number(sale.preco_unitario)) + " do total de vendas?"
       : categoryOnly ? "Mover esta venda para a caixa " + form.caixa + "?" : "Salvar a edição e atualizar o total desta venda?";
-    if (!window.confirm(confirmation)) return;
+    if (!await confirmAction({
+      title: paymentOnly ? "Pagamento da venda" : returning ? "Devolução da venda" : categoryOnly ? "Alterar caixa" : "Editar venda",
+      message: confirmation, confirmLabel: returning ? "Devolver venda" : "Confirmar", destructive: returning,
+    })) return;
     submitting.current = true;
     setBusy(true);
     try {
@@ -59,6 +64,7 @@ export default function VendaActionModal({ sale, mode, locais, vendedores, onClo
         {paymentOnly ? <label>Status do pagamento<SearchSelect name="pago" value={form.pago} onChange={update}><option value="false">Pendente</option><option value="true">Pago</option></SearchSelect><small>Marcar Pendente corrige um recebimento lançado por engano. Para devolver dinheiro ao cliente, use Caixa e extrato.</small></label> : categoryOnly ? <CaixaSelect value={form.caixa} onChange={update} /> : returning ? <>
           <label>Retornar para<SearchSelect name="local_id" value={form.local_id} onChange={update} required autoFocus><option value="">Selecione o estoque de destino</option>{locais.filter(item => item.ativo !== false).map(item => <option key={item.id} value={item.id}>{item.nome}</option>)}</SearchSelect></label>
           <p>A devolução é integral. A venda permanecerá no histórico como devolvida e deixará de somar nos totais e no repasse pendente.</p>
+          {sale.consignacao_vendas?.pedido_local_id && <p>Se o Local já recebeu ou descontou a comissão, a correção ficará pendente no detalhamento do Local.</p>}
           {sale.pedido_id && <p>O pedido e seus pagamentos permanecem no histórico. Esta ação não realiza reembolso ao cliente.</p>}
         </> : <>
           <CaixaSelect value={form.caixa} onChange={update} />

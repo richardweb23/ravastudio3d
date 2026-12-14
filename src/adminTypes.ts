@@ -1,4 +1,4 @@
-import type { Tables } from "./database.types";
+import type { Database, Tables } from "./database.types";
 import type { loadSales } from "./services/vendas";
 
 type Local = Tables<"locais_estoque">;
@@ -8,7 +8,7 @@ export interface AdminData {
   materiais: Tables<"materiais">[];
   compras: (Tables<"compras"> & { materiais: Nome; locais_estoque: Nome })[];
   vendas: NonNullable<Awaited<ReturnType<typeof loadSales>>["data"]>;
-  pedidos: (Tables<"pedidos"> & { locais_estoque: Nome })[];
+  pedidos: (Tables<"pedidos"> & { locais_estoque: Nome; local_venda?: Nome })[];
   pedidoItens: (Tables<"pedido_itens"> & { materiais: Nome; locais_estoque: Nome })[];
   pagamentos: Tables<"pedido_pagamentos">[];
   locais: Local[];
@@ -42,11 +42,13 @@ export interface OrderActions {
   onDeliveryDateSave?: (order: Order, date: string | null) => Promise<void>;
   onDescriptionSave?: (order: Order, description: string) => Promise<void>;
   onLinksSave?: (order: Order, links: string[], colors: string[], notes: string[]) => Promise<void>;
-  onItemStatusChange?: (item: OrderItem, checked: boolean) => Promise<unknown>;
+  onItemStatusChange?: (item: OrderItem, checked: boolean, localId?: string, expectedQuantity?: number) => Promise<Database["public"]["Functions"]["concluir_item_pedido"]["Returns"]>;
   onSituationSave?: (order: Order, situation: string, description: string) => Promise<void>;
   onSubtaskChange?: ChangeSubtask;
 }
 export interface DraftItem {
+  id?: string;
+  comissao_centavos?: number | null;
   key?: string;
   material_id: string;
   quantidade: string | number;

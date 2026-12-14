@@ -1,5 +1,5 @@
 import type { Tables } from "../database.types";
-export type ConsignmentSale = Tables<"consignacao_vendas">;
+export type ConsignmentSale = Tables<"repasses_locais">;
 export type ConsignmentAgreement = Tables<"consignacao_produtos">;
 export type ConsignmentPayment = Tables<"consignacao_pagamentos">;
 export type ConsignmentMovement = Tables<"consignacao_movimentos">;
@@ -11,7 +11,7 @@ interface ConsignmentData {
   movimentos?: ConsignmentMovement[];
 }
 
-export const movementLabels: Record<string, string> = { devolucao: "Devolução de venda", entrada: "Entrada", venda: "Venda", retirada: "Retirada / devolução", ajuste: "Ajuste", saldo_inicial: "Saldo inicial" };
+export const movementLabels: Record<string, string> = { producao_pedido: "Produção de pedido", estorno_producao: "Estorno de produção", devolucao: "Devolução de venda", entrada: "Entrada", venda: "Venda", retirada: "Retirada / devolução", ajuste: "Ajuste", saldo_inicial: "Saldo inicial" };
 
 export function moneyInputCents(value: unknown) {
   const text = String(value ?? "").trim().replace(/^R\$\s*/, "");
@@ -35,12 +35,21 @@ function sumCents(values: number[]) {
   return total;
 }
 export function repasseStatus(sale: ConsignmentSale) {
-  if (sale.devolvida_em) return "devolvida";
+  if (sale.devolvida_em) {
+    if (sale.pedido_local_id && (sale.pagamento_id || sale.retido) && sale.repasse_total_centavos > 0 && !sale.correcao) return "regularizar";
+    return "devolvida";
+  }
+  if (sale.pedido_local_id && !sale.acordo_registrado) return "indefinida";
   if (!sale.acordo_registrado) return "sem_acordo";
   if (Number(sale.repasse_total_centavos) === 0) return "sem_repasse";
-  return sale.pagamento_id ? "pago" : "pendente";
+  if (sale.pagamento_id) return "pago";
+  if (sale.retido) return "descontada";
+  if (sale.pedido_local_id && !sale.quitado) return "prevista";
+  return "pendente";
 }
-export const repasseLabels = { devolvida: "Devolvida", pendente: "Pendente", pago: "Pago", sem_repasse: "Sem repasse", sem_acordo: "Sem acordo registrado" };
+export const repasseLabels = {
+  regularizar: "Correção pendente", indefinida: "Comissão pendente", prevista: "Prevista", descontada: "Descontada",
+  devolvida: "Devolvida", pendente: "Pendente", pago: "Pago", sem_repasse: "Sem repasse", sem_acordo: "Sem acordo registrado" };
 export function summarizeConsignment({ materiais = [], estoque = [], acordos = [], vendas = [], movimentos = [] }: ConsignmentData) {
   vendas = vendas.filter(sale => !sale.devolvida_em);
   const ids = new Set([...estoque, ...acordos, ...vendas, ...movimentos].map(row => row.material_id));
@@ -62,6 +71,8 @@ export function summarizeConsignment({ materiais = [], estoque = [], acordos = [
   return { products, unidades: products.reduce((sum, row) => sum + row.disponivel, 0),
     potencial: sumCents(products.map(row => row.potencial)), vendido: sumCents(vendas.map(row => row.total_centavos)),
     pendente: sumCents(vendas.filter(row => repasseStatus(row) === "pendente").map(row => row.repasse_total_centavos)),
+    prevista: sumCents(vendas.filter(row => repasseStatus(row) === "prevista").map(row => row.repasse_total_centavos)),
+    descontada: sumCents(vendas.filter(row => repasseStatus(row) === "descontada").map(row => row.repasse_total_centavos)),
     pago: sumCents(vendas.filter(row => repasseStatus(row) === "pago").map(row => row.repasse_total_centavos)),
   };
 }

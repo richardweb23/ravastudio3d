@@ -551,6 +551,10 @@ export type Database = {
       }
       consignacao_vendas: {
         Row: {
+          pedido_local_id: string | null
+          retencao_id: string | null
+          venda_direta: boolean
+          correcao: Json | null
           acordo_registrado: boolean
           created_at: string
           data: string
@@ -566,6 +570,10 @@ export type Database = {
           total_centavos: number
         }
         Insert: {
+          pedido_local_id?: string | null
+          retencao_id?: string | null
+          venda_direta?: boolean
+          correcao?: Json | null
           acordo_registrado?: boolean
           created_at?: string
           data: string
@@ -581,6 +589,10 @@ export type Database = {
           total_centavos: number
         }
         Update: {
+          pedido_local_id?: string | null
+          retencao_id?: string | null
+          venda_direta?: boolean
+          correcao?: Json | null
           acordo_registrado?: boolean
           created_at?: string
           data?: string
@@ -1377,8 +1389,10 @@ export type Database = {
       }
       pedido_itens: {
         Row: {
+          comissao_centavos: number | null
           caixa: string | null
           concluido: boolean
+          quantidade_produzida: number
           created_at: string
           id: string
           local_estoque_id: string | null
@@ -1389,8 +1403,10 @@ export type Database = {
           subtitulo: string | null
         }
         Insert: {
+          comissao_centavos?: number | null
           caixa?: string | null
           concluido?: boolean
+          quantidade_produzida?: number
           created_at?: string
           id?: string
           local_estoque_id?: string | null
@@ -1401,8 +1417,10 @@ export type Database = {
           subtitulo?: string | null
         }
         Update: {
+          comissao_centavos?: number | null
           caixa?: string | null
           concluido?: boolean
+          quantidade_produzida?: number
           created_at?: string
           id?: string
           local_estoque_id?: string | null
@@ -1445,6 +1463,8 @@ export type Database = {
       }
       pedido_pagamentos: {
         Row: {
+          retido_centavos: number
+          modalidade: "cliente" | "integral" | "retencao" | null
           caixa: string | null
           created_at: string
           data: string
@@ -1456,6 +1476,8 @@ export type Database = {
           valor: number
         }
         Insert: {
+          retido_centavos?: number
+          modalidade?: "cliente" | "integral" | "retencao" | null
           caixa?: string | null
           created_at?: string
           data?: string
@@ -1467,6 +1489,8 @@ export type Database = {
           valor: number
         }
         Update: {
+          retido_centavos?: number
+          modalidade?: "cliente" | "integral" | "retencao" | null
           caixa?: string | null
           created_at?: string
           data?: string
@@ -1545,6 +1569,8 @@ export type Database = {
       }
       pedidos: {
         Row: {
+          origem_venda: "direta" | "local" | null
+          local_venda_id: string | null
           cliente: string
           created_at: string
           data_pedido: string
@@ -1565,6 +1591,8 @@ export type Database = {
           vendedor_id: string | null
         }
         Insert: {
+          origem_venda?: "direta" | "local" | null
+          local_venda_id?: string | null
           cliente: string
           created_at?: string
           data_pedido?: string
@@ -1585,6 +1613,8 @@ export type Database = {
           vendedor_id?: string | null
         }
         Update: {
+          origem_venda?: "direta" | "local" | null
+          local_venda_id?: string | null
           cliente?: string
           created_at?: string
           data_pedido?: string
@@ -1605,6 +1635,13 @@ export type Database = {
           vendedor_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "pedidos_local_venda_id_fkey"
+            columns: ["local_venda_id"]
+            isOneToOne: false
+            referencedRelation: "locais_estoque"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "pedidos_local_estoque_id_fkey"
             columns: ["local_estoque_id"]
@@ -1890,6 +1927,14 @@ export type Database = {
       }
     }
     Views: {
+      repasses_locais: {
+        Row: Database["public"]["Tables"]["consignacao_vendas"]["Row"] & {
+          cliente: string | null
+          quitado: boolean
+          retido: boolean
+        }
+        Relationships: []
+      }
       financeiro_despesas_resumo: {
         Row: {
           cartao_id: string | null
@@ -1941,6 +1986,14 @@ export type Database = {
       }
     }
     Functions: {
+      concluir_item_pedido: {
+        Args: { p_item_id: string; p_concluido: boolean; p_local_id?: string; p_previa?: boolean; p_quantidade_prevista?: number }
+        Returns: { escolher_local?: boolean; sem_alteracao?: boolean; quantidade_adicionada?: number; quantidade_retirada?: number; local_nome?: string | null; local_id?: string | null }
+      }
+      regularizar_comissao: {
+        Args: { p_venda_id: string; p_valor_centavos: number; p_motivo: string; p_caixa?: string | null }
+        Returns: undefined
+      }
       catalogo_publico_marca: {
         Args: { p_marca: string; p_busca?: string; p_categoria?: string | null; p_ordem?: string; p_offset?: number; p_slug?: string | null }
         Returns: Json
@@ -2004,6 +2057,17 @@ export type Database = {
           p_slug?: string
         }
         Returns: Json
+      }
+      corrigir_item_pedido_local: {
+        Args: {
+          p_item_id: string
+          p_preco_unitario: number
+          p_preco_anterior: number
+          p_motivo: string
+          p_comissao: number | null
+          p_comissao_anterior: number | null
+        }
+        Returns: undefined
       }
       corrigir_valor_item_pedido: {
         Args: {

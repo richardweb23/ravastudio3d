@@ -159,6 +159,7 @@ test('caixa e reembolsos: migração, saldos, integridade e recebimentos',async 
   const receipt=await op('receber_pedido',{pedido_id:order,data:date,caixa:'Rivoxel',valor_centavos:5000,metodo:'pix'});
   assert.equal(await saldo('Rivoxel'),before+5000);
   await assert.rejects(db.query('delete from public.pedidos where id=$1',[order]),/histórico/i);
+  await db.query("select public.concluir_item_pedido(id,true) from public.pedido_itens where pedido_id=$1",[order]);
   await db.query("select public.alterar_status_pedido($1,'entregue','Bonecos')",[order]);
   assert.equal(await saldo('Rivoxel'),before+5000);
   await op('receber_pedido',{pedido_id:order,data:date,caixa:'Rivoxel',valor_centavos:13000,metodo:'pix'});

@@ -1,3 +1,4 @@
+import { useActionDialog } from "../hooks/useActionDialog";
 import type { Tables, Json } from "../database.types";
 import { loadAllTableRows } from "../services/tableRows";
 import { errorMessage, type ChangeEvent } from "../adminTypes";
@@ -32,6 +33,7 @@ function ActionIcon({ kind }: { kind: "adicionar" | "baixa" | "historico" }) {
  return <svg viewBox="0 0 24 24" aria-hidden="true">{paths[kind]}</svg>;
 }
 export default function Filamentos() {
+  const { confirmAction } = useActionDialog();
   const [brands, setBrands] = useState<Tables<"filamento_marcas">[]>([]), [stock, setStock] = useState<Stock[]>([]);
   const [loading, setLoading] = useState(true), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [entry, setEntry] = useState(blankEntry), [filters, setFilters] = useState(emptyFilters);
@@ -119,7 +121,11 @@ export default function Filamentos() {
   async function removeWithdrawal(movement: Tables<"filamento_movimentos">) {
     if (modal?.type !== "historico") return;
     if (submitting.current) return;
-    if (!window.confirm(`Remover esta baixa de ${kg(movement.quantidade_gramas)}? A quantidade voltará ao estoque de ${modal.row.cor_nome} no caixa ${modal.row.caixa}.`)) return;
+    if (!await confirmAction({
+      title: "Desfazer baixa de filamento?",
+      message: `${kg(movement.quantidade_gramas)} voltarão ao estoque de ${modal.row.cor_nome} no caixa ${modal.row.caixa}.`,
+      confirmLabel: "Desfazer baixa",
+    })) return;
     submitting.current = true; setBusy(true); setDialogError('');
     try {
       const { error } = await requireSupabase().rpc('remover_baixa_filamento', { p_movimento_id: movement.id });

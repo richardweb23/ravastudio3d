@@ -17,6 +17,8 @@ export default function CashMovementDetails({ detail, label, onClose, onNavigate
   {detail.origem && <section className="cash-details-section"><h3>{detail.origem.titulo || 'Origem do movimento'}</h3><dl className="cash-details-grid">
    <div><dt>Data de origem</dt><dd>{date(detail.origem.data)}</dd></div><div><dt>Valor de origem</dt><dd>{money(detail.origem.valor_centavos)}</dd></div>
    {detail.origem.parcela && <div><dt>Parcela</dt><dd>{detail.origem.parcela}</dd></div>}{detail.origem.metodo && <div><dt>Forma de pagamento</dt><dd>{detail.origem.metodo}</dd></div>}
+   {detail.origem.modalidade && <div><dt>Recebimento</dt><dd>{{cliente:"Direto do cliente", integral:"Transferência do Local", retencao:"Transferência com comissão descontada"}[detail.origem.modalidade]}</dd></div>}
+   {!!detail.origem.retido_centavos && <div><dt>Comissão descontada</dt><dd>{money(detail.origem.retido_centavos)}</dd></div>}
    {detail.origem.quantidade != null && <div><dt>Quantidade</dt><dd>{detail.origem.quantidade} unidade(s){detail.origem.devolvida ? ' · Mercadoria devolvida' : ''}</dd></div>}
   </dl></section>}
   {detail.origem?.rateio && detail.origem.rateio.length > 1 && <section className="cash-details-section"><h3>Distribuição do recebimento</h3><ul className="cash-details-items">{detail.origem.rateio.map((part, index) => <li key={index}><span>{part.caixa}</span><strong>{money(part.valor_centavos)}</strong></li>)}</ul></section>}

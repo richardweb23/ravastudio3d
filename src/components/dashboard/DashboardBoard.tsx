@@ -1,6 +1,6 @@
 import type { AdminData, Order, Task, TaskChange } from "../../adminTypes";
 import type { OrderActions } from "../../adminTypes";
-import { orderStages, orderSituations, orderTooltip } from '../../lib/orderBoard.js';
+import { orderName, orderFinancial, orderStages, orderSituations, orderTooltip } from '../../lib/orderBoard.js';
 import { deliveryAlert } from '../../lib/deliveryAlert.js';
 import StageHelp from './StageHelp.tsx';
 import OrderSubtasks from '../pedidos/OrderSubtasks.tsx';
@@ -132,17 +132,15 @@ export default function DashboardBoard({
     await onStatusChange(order, status);
   }
   async function deliver(order: Order) {
+    if (data.pedidoItens.some(item => item.pedido_id === order.id && !item.concluido)) {
+      setDetailOrder(order);
+      return;
+    }
     await onStatusChange(order, "entregue");
   }
   const detailItems = detailOrder
     ? data.pedidoItens.filter((item) => item.pedido_id === detailOrder.id)
     : [];
-  const paid = detailOrder ? data.pagamentos
-    .filter(payment => payment.pedido_id === detailOrder.id && !payment.estornado_em)
-    .reduce((sum, payment) => sum + Number(payment.valor), 0) : 0;
-  const total = Number(detailOrder?.valor_total || 0);
-  const detailFinancial = { paid, balance: Math.max(0, total - paid),
-    status: paid >= total ? "pago" : paid > 0 ? "parcial" : "pendente" };
   return (
     <>
       <Header
@@ -198,7 +196,7 @@ export default function DashboardBoard({
                   <b>{cards.length}</b>
                 </div>
                 {displayedCards.map((order) => {
-                  if (order.id === dragged?.id && isTarget && !sameColumn) return <div key={`placeholder-${order.id}`} className="order-drop-placeholder" aria-hidden="true"><strong>Solte para mover</strong><span>{order.cliente}</span></div>;
+                  if (order.id === dragged?.id && isTarget && !sameColumn) return <div key={`placeholder-${order.id}`} className="order-drop-placeholder" aria-hidden="true"><strong>Solte para mover</strong><span>{orderName(order)}</span></div>;
                   const index = cards.findIndex(card => card.id === order.id);
                   return (
                   <article
@@ -212,8 +210,8 @@ export default function DashboardBoard({
                     <div className="order-priority">
                       <span aria-label={`Prioridade ${index + 1}`}>#{index + 1} · Prioridade</span>
                       <div>
-                        <button type="button" disabled={savingPriority || index === 0} onClick={() => movePriority(cards, index, -1)} aria-label={`Subir pedido de ${order.cliente}`} title="Aumentar prioridade">↑</button>
-                        <button type="button" disabled={savingPriority || index === cards.length - 1} onClick={() => movePriority(cards, index, 1)} aria-label={`Descer pedido de ${order.cliente}`} title="Diminuir prioridade">↓</button>
+                        <button type="button" disabled={savingPriority || index === 0} onClick={() => movePriority(cards, index, -1)} aria-label={`Subir pedido de ${orderName(order)}`} title="Aumentar prioridade">↑</button>
+                        <button type="button" disabled={savingPriority || index === cards.length - 1} onClick={() => movePriority(cards, index, 1)} aria-label={`Descer pedido de ${orderName(order)}`} title="Diminuir prioridade">↓</button>
                       </div>
                     </div>
                     <button
@@ -221,7 +219,10 @@ export default function DashboardBoard({
                       title={orderTooltip(order, data)}
                       onClick={() => setDetailOrder(order)}
                     >
-                      <strong>{order.cliente}</strong>
+                      <strong>{orderName(order)}</strong>
+                      {order.origem_venda === "local" && <small className="local-order-tag">Venda por Local
+                        {data.pedidoItens.some(i => i.pedido_id === order.id && i.comissao_centavos == null) && " · Comissão pendente"}
+                      </small>}
                       <span className="order-situation">{order.situacao === 'bloqueado' ? '⛔' : order.situacao === 'aguardando' ? '◷' : '○'} {orderSituations[order.situacao || 'normal']}</span>
                       {order.situacao_descricao && <small className="order-situation-description">{order.situacao_descricao}</small>}
                       {deliveryAlert(order.previsao_entrega, order.status === 'pronto', clock) && <small className="order-deadline">{deliveryAlert(order.previsao_entrega, order.status === 'pronto', clock) === 'overdue' ? 'Entrega atrasada' : 'Entrega próxima'}</small>}
@@ -258,7 +259,7 @@ export default function DashboardBoard({
       </section>
       <TaskBoard tarefas={tarefas} error={taskError} onStatusChange={onTaskStatusChange} onCreate={() => onNavigate("tarefas", { createTask: true })} />
       {detailOrder && (
-        <PedidoDetalhes key={detailOrder.id} subtasks={data.subtarefas.filter(task => task.pedido_id === detailOrder.id)} onSubtaskChange={onSubtaskChange} onSituationSave={onSituationSave} onStatusChange={onStatusChange} order={detailOrder} items={detailItems} financial={detailFinancial}
+        <PedidoDetalhes key={detailOrder.id} locais={data.locais} subtasks={data.subtarefas.filter(task => task.pedido_id === detailOrder.id)} onSubtaskChange={onSubtaskChange} onSituationSave={onSituationSave} onStatusChange={onStatusChange} order={detailOrder} items={detailItems} financial={orderFinancial(detailOrder,data.pagamentos)}
           onItemStatusChange={onItemStatusChange} onDeliveryDateSave={onDeliveryDateSave} onDescriptionSave={onDescriptionSave} onLinksSave={onLinksSave} onClose={() => setDetailOrder(null)} />
       )}
       <section className="panel shortcut">

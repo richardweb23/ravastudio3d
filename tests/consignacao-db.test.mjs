@@ -111,6 +111,7 @@ test('consignacao: migracao e fluxo transacional em PostgreSQL isolado', async t
   await t.test('entrega de pedido integra venda, estoque e repasse sem duplicar entrega', async () => {
     const order=(await one("insert into public.pedidos(cliente,local_estoque_id) values('Cliente de teste',$1) returning id",[other])).id;
     await db.query('insert into public.pedido_itens(pedido_id,material_id,quantidade,preco_unitario) values($1,$2,1,15)',[order,product]);
+    await db.query("select public.concluir_item_pedido(id,true) from public.pedido_itens where pedido_id=$1",[order]);
     await db.query("select public.alterar_status_pedido($1,'entregue')",[order]);
     assert.equal(await stock(other),0);
     const saleId=(await one('select id from public.vendas where pedido_id=$1',[order])).id;
@@ -218,6 +219,7 @@ test('consignacao: migracao e fluxo transacional em PostgreSQL isolado', async t
     assert.equal((await one('select caixa from public.vendas where id=$1',[id])).caixa,'Rava');
     const order=(await one("insert into public.pedidos(cliente,local_estoque_id) values('Pedido caixa',$1) returning id",[source])).id;
     await db.query('insert into public.pedido_itens(pedido_id,material_id,quantidade,preco_unitario) values($1,$2,1,15)',[order,product]);
+    await db.query("select public.concluir_item_pedido(id,true) from public.pedido_itens where pedido_id=$1",[order]);
     await db.query("select public.alterar_status_pedido($1,'entregue','Bonecos')",[order]);
     const line=await one('select * from public.vendas where pedido_id=$1',[order]);
     assert.equal(line.caixa,'Bonecos');
@@ -297,11 +299,16 @@ test('consignacao: migracao e fluxo transacional em PostgreSQL isolado', async t
     const second=(await one("select public.salvar_material(null,'Peça Rivoxel',1,2,$1,'Rivoxel') id",[another])).id;
     const rows=[{material_id:first,quantidade:2,preco_unitario:10,local_estoque_id:source,caixa:'Rava'},{material_id:second,quantidade:3,preco_unitario:20,local_estoque_id:another,caixa:'Rivoxel'}];
     const order=(await one("select public.salvar_pedido(null,$1::jsonb,$2::jsonb) id",[JSON.stringify({cliente:'Pedido misto'}),JSON.stringify(rows)])).id;
-    await assert.rejects(db.query("select public.alterar_status_pedido($1,'entregue','Rava')",[order]),/Estoque insuficiente.*Peça Rivoxel/);
+    await assert.rejects(db.query("select public.alterar_status_pedido($1,'entregue','Rava')",[order]),/Marque todos/);
     assert.equal(Number((await one('select quantidade from public.estoque_por_local where material_id=$1 and local_id=$2',[first,source])).quantidade),4);
     assert.equal((await one('select count(*)::int n from public.vendas where pedido_id=$1',[order])).n,0);
     rows[1].quantidade=2;
     await db.query('select public.salvar_pedido($1,$2::jsonb,$3::jsonb)',[order,JSON.stringify({cliente:'Pedido misto'}),JSON.stringify(rows)]);
+    await db.query("select public.concluir_item_pedido(id,true) from public.pedido_itens where pedido_id=$1",[order]);
+    await db.query("select public.transferir_estoque($1,$2,$3,1)",[second,another,source]);
+    await assert.rejects(db.query("select public.alterar_status_pedido($1,'entregue','Rava')",[order]),/Estoque insuficiente.*Peça Rivoxel/);
+    assert.equal(Number((await one('select quantidade from public.estoque_por_local where material_id=$1 and local_id=$2',[first,source])).quantidade),4);
+    await db.query("select public.transferir_estoque($1,$2,$3,1)",[second,source,another]);
     await db.query("select public.alterar_status_pedido($1,'entregue','Rava')",[order]);
     const sales=(await db.query('select material_id,local_estoque_id,caixa from public.vendas where pedido_id=$1',[order])).rows;
     assert.equal(sales.length,2);

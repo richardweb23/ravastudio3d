@@ -1,6 +1,7 @@
+import { useActionDialog } from "./hooks/useActionDialog";
 import type { Session } from "@supabase/supabase-js";
 import type { Tables } from "./database.types";
-import { errorMessage, type AdminData, type Task, type Order, type ChangeSubtask } from "./adminTypes";
+import { errorMessage, type AdminData, type Task, type Order, type OrderItem, type ChangeSubtask } from "./adminTypes";
 import { orderAdvanceWarning } from "./lib/orderBoard.js";
 import { loadAllTableRows } from "./services/tableRows.js";
 import useCaixaPedido from "./hooks/useCaixaPedido.js";
@@ -97,6 +98,7 @@ function initialPasswordMode() {
 }
 
 export default function AdminApp() {
+  const { confirmAction } = useActionDialog();
   const { open: caixaOpen, requestCaixa, finishCaixa } = useCaixaPedido();
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Tables<"profiles"> | null>(null);
@@ -154,7 +156,7 @@ export default function AdminApp() {
       loadAllTableRows(supabase.from("materiais").select("*").order("nome")),
       loadAllTableRows(supabase.from("compras").select("*, materiais(nome), locais_estoque(nome)").order("data", { ascending: false })),
       loadSales(),
-      loadAllTableRows(supabase.from("pedidos").select("*, locais_estoque(nome)").order("data_pedido", { ascending: false })),
+      loadAllTableRows(supabase.from("pedidos").select("*, locais_estoque!pedidos_local_estoque_id_fkey(nome), local_venda:locais_estoque!pedidos_local_venda_id_fkey(nome)").order("data_pedido", { ascending: false })),
       loadAllTableRows(supabase.from("pedido_itens").select("*, materiais(nome), locais_estoque(nome)")),
       loadAllTableRows(supabase.from("pedido_pagamentos").select("*").is("estornado_em", null).order("data", { ascending: false })),
       loadAllTableRows(supabase.from("locais_estoque").select("*").order("nome")),
@@ -246,27 +248,53 @@ export default function AdminApp() {
     return authView(<PasswordScreen onMessage={show} onDone={() => setNeedsPassword(false)} />);
   if (!profile) return <div className="app-loading">Validando acesso…</div>;
 
-  async function updateBoard(action: () => Promise<void>) {
-    if (boardUpdateLock.current) return;
+  async function withBoardLock<T>(action: () => Promise<T>) {
+    if (boardUpdateLock.current) throw new Error("Aguarde a atualização do quadro.");
     boardUpdateLock.current = true;
     setBoardUpdating(true);
     try {
-      await action();
-      return true;
-    } catch (error) {
-      show(errorMessage(error, "Não foi possível atualizar o quadro. Tente novamente."), "error");
-      return false;
+      return await action();
     } finally {
       boardUpdateLock.current = false;
       setBoardUpdating(false);
     }
   }
 
+  async function updateBoard(action: () => Promise<void>) {
+    if (boardUpdateLock.current) return;
+    try {
+      await withBoardLock(action);
+      return true;
+    } catch (error) {
+      show(errorMessage(error, "Não foi possível atualizar o quadro. Tente novamente."), "error");
+      return false;
+    }
+  }
+
+  function changeItemCompletion(item: OrderItem, checked: boolean, localId?: string, expectedQuantity?: number) {
+    return withBoardLock(async () => {
+      const preview = expectedQuantity === undefined;
+      const { data: result, error } = await requireSupabase().rpc("concluir_item_pedido", {
+        p_item_id: item.id, p_concluido: checked, p_local_id: localId,
+        p_previa: preview, p_quantidade_prevista: expectedQuantity,
+      });
+      if (error) throw error;
+      if (!preview || result.sem_alteracao) await refresh(true);
+      return result;
+    });
+  }
+
   async function changeOrderStatus(order: Order, status: Order["status"]) {
     const warning = orderAdvanceWarning(order, data.subtarefas, status);
     if (status === "entregue") {
-      if (!window.confirm([warning, 'Confirmar a entrega e baixa de estoque? O pedido sairá deste quadro.'].filter(Boolean).join('\n\n'))) return;
-    } else if (warning && !window.confirm(warning + '\n\nMover para Prontos para entrega mesmo assim?')) return;
+      if (!await confirmAction({
+        title: "Confirmar entrega?",
+        message: [warning, "Os itens serão baixados do estoque e o pedido sairá do quadro."].filter(Boolean).join("\n\n"),
+        confirmLabel: "Entregar pedido",
+      })) return;
+    } else if (warning && !await confirmAction({
+      title: "Mover para Prontos para entrega?", message: warning, confirmLabel: "Mover mesmo assim",
+    })) return;
     const orderItems = data.pedidoItens.filter(item => item.pedido_id === order.id);
     const caixa = status === "entregue" ? (orderItems.length && orderItems.every(item => item.caixa) ? orderItems[0].caixa : await requestCaixa()) : null;
     if (status === "entregue" && !caixa) return;
@@ -358,18 +386,14 @@ export default function AdminApp() {
   const detailRoute = parseLocalDetailsPage(page);
   const pages: Record<string, React.ReactNode> = {
     tarefas: <TasksPage key="tarefas" initialOpen={taskCreateRequested} {...taskProps} />,
-    dashboard: <Dashboard tarefas={tarefas} taskError={taskError} onTaskStatusChange={changeTaskStatus} data={data} onNavigate={navigate} onItemStatusChange={(item, concluido) => updateBoard(async () => {
-      const { error } = await requireSupabase().from("pedido_itens").update({ concluido }).eq("id", item.id);
-      if (error) throw error;
-      await refresh(true);
-    })} onStatusChange={changeOrderStatus} onPriorityChange={changeOrderPriority} onDeliveryDateSave={saveOrderDeliveryDate} onDescriptionSave={saveOrderDescription} onLinksSave={saveOrderLinks} onSituationSave={saveOrderSituation} onSubtaskChange={changeOrderSubtask} />,
+    dashboard: <Dashboard tarefas={tarefas} taskError={taskError} onTaskStatusChange={changeTaskStatus} data={data} onNavigate={navigate} onItemStatusChange={changeItemCompletion} onStatusChange={changeOrderStatus} onPriorityChange={changeOrderPriority} onDeliveryDateSave={saveOrderDeliveryDate} onDescriptionSave={saveOrderDescription} onLinksSave={saveOrderLinks} onSituationSave={saveOrderSituation} onSubtaskChange={changeOrderSubtask} />,
     catalogo: <CatalogAdmin materiais={data.materiais} locais={data.locais} onSaved={refresh} show={show} />,
     instagram: <InstagramAdmin />,
     estoque: <EstoqueComLocais materiais={data.materiais} locais={data.locais} estoqueLocal={data.estoqueLocal} onSaved={refresh} show={show} />,
     estoquePorLocal: <EstoquePorLocal materiais={data.materiais} locais={data.locaisTodos} estoqueLocal={data.estoqueLocal} />,
     compras: <ComprasComLocal materiais={data.materiais} locais={data.locais} compras={data.compras} estoqueLocal={data.estoqueLocal} onSaved={refresh} show={show} />,
     vendas: <VendasComLocal materiais={data.materiais} locais={data.locaisTodos} vendedores={data.vendedoresTodos} estoqueLocal={data.estoqueLocal} vendas={data.vendas} onSaved={refresh} show={show} />,
-    pedidos: <PedidosComLocal subtarefas={data.subtarefas} materiais={data.materiais} locais={data.locais} vendedores={data.vendedores} pedidos={data.pedidos} itens={data.pedidoItens} pagamentos={data.pagamentos} onSaved={refresh} show={show} />,
+    pedidos: <PedidosComLocal onItemStatusChange={changeItemCompletion} subtarefas={data.subtarefas} materiais={data.materiais} locais={data.locais} vendedores={data.vendedores} pedidos={data.pedidos} itens={data.pedidoItens} pagamentos={data.pagamentos} onSaved={refresh} show={show} />,
     filamentos: <Filamentos />,
     cadastros: <Cadastros locais={data.locaisTodos} vendedores={data.vendedoresTodos} onNavigate={navigate} onSaved={refresh} show={show} />,
     calculadora: <CalculadoraCustos materiais={data.materiais} show={show} />,

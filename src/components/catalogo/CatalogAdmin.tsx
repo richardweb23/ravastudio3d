@@ -1,3 +1,4 @@
+import { useActionDialog } from "../../hooks/useActionDialog";
 import { ProductImagesContext, productThumbnails } from "../../lib/productThumbnails";
 import type { AdminData, Show } from "../../adminTypes";
 import { errorMessage } from "../../adminTypes";
@@ -21,6 +22,7 @@ import type { SiteConfiguracao, SitePrincipal } from "../../siteCatalogTypes";
 import "../../catalogo.css";
 import "./catalog-admin.css";
 export default function CatalogAdmin({ materiais, locais, onSaved, show }: Pick<AdminData, "materiais" | "locais"> & { onSaved: () => Promise<void>; show: Show }) {
+  const { confirmAction } = useActionDialog();
   const { update: updateProductImages } = useContext(ProductImagesContext);
   const categoriasExperimentais = import.meta.env.VITE_SITE_CATEGORIAS_EXPERIMENTAL === 'true';
   const [data, setData] = useState<Awaited<ReturnType<typeof adminCatalog>>>({ products: [], categories: [], images: [], indicacoes: [], marcas: [], materialMarcas: [], categoriaMarcas: [], indicacaoMarcas: [] });
@@ -76,7 +78,10 @@ export default function CatalogAdmin({ materiais, locais, onSaved, show }: Pick<
   }).sort((a, b) => (records.get(a.id)?.ordem || 0) - (records.get(b.id)?.ordem || 0) || Number(a.codigo) - Number(b.codigo));
   const product = materiais.find(p => p.id === editing);
   async function duplicate(source: AdminData["materiais"][number]) {
-    if (!window.confirm(`Duplicar “${source.nome}” como um novo produto não publicado e sem estoque?`)) return;
+    if (!await confirmAction({
+      title: "Duplicar produto?", message: `A cópia de “${source.nome}” ficará sem estoque e não será publicada.`,
+      confirmLabel: "Duplicar",
+    })) return;
     await run(async () => {
       const id = await unwrap(requireSupabase().rpc("duplicar_catalogo", { p_produto: source.id }));
       if (!id) throw Error("Não foi possível duplicar o produto.");
@@ -146,7 +151,9 @@ export default function CatalogAdmin({ materiais, locais, onSaved, show }: Pick<
             ? catalogSiteLink('rivoxel', item.slug, window.location.origin)
             : indicacaoMarca.get(item.material_id) === data.marcas.find(m => m.slug === 'rava')?.id
               ? catalogLink(item.slug, window.location.origin, publishedPages.includes(item.slug)) : null);
-        return <tr key={item.material_id}><td><strong>{item.titulo}</strong></td>{!categoriasExperimentais ? <><td>{nomeMarca(indicacaoMarca.get(item.material_id))}</td><td>{data.categories.find(c=>c.id===item.categoria_id)?.nome || '—'}</td></> : <><td>{siteConfig?.principais.find(c => c.id === classificacao?.principal_id)?.nome || '—'}</td><td>{siteConfig?.subcategorias.find(c => c.id === classificacao?.subcategoria_id)?.nome || '—'}</td></>}<td>{catalogMoney(item.preco_centavos)}</td><td>{item.status === 'publicado' ? 'Publicado' : item.status === 'inativo' ? 'Arquivado' : 'Não publicado'}{categoriasExperimentais && item.status === 'publicado' && !classificacaoAtiva(classificacao) && <span> · Categoria do site ausente ou inativa</span>}</td><td><div className="row-actions"><button onClick={()=>setMarketEditing(item)}>Editar</button><button onClick={()=>{if(window.confirm(`Excluir a indicação “${item.titulo}”?`))run(()=>unwrap(requireSupabase().from('catalogo_indicacoes').delete().eq('material_id',item.material_id)));}}>Excluir</button>{destino && <a href={destino} target="_blank" rel="noopener noreferrer">Ver no site ↗</a>}</div></td></tr>;
+        return <tr key={item.material_id}><td><strong>{item.titulo}</strong></td>{!categoriasExperimentais ? <><td>{nomeMarca(indicacaoMarca.get(item.material_id))}</td><td>{data.categories.find(c=>c.id===item.categoria_id)?.nome || '—'}</td></> : <><td>{siteConfig?.principais.find(c => c.id === classificacao?.principal_id)?.nome || '—'}</td><td>{siteConfig?.subcategorias.find(c => c.id === classificacao?.subcategoria_id)?.nome || '—'}</td></>}<td>{catalogMoney(item.preco_centavos)}</td><td>{item.status === 'publicado' ? 'Publicado' : item.status === 'inativo' ? 'Arquivado' : 'Não publicado'}{categoriasExperimentais && item.status === 'publicado' && !classificacaoAtiva(classificacao) && <span> · Categoria do site ausente ou inativa</span>}</td><td><div className="row-actions"><button onClick={()=>setMarketEditing(item)}>Editar</button><button onClick={async () => { if (await confirmAction({
+          title: "Excluir indicação?", message: item.titulo, confirmLabel: "Excluir", destructive: true,
+        })) run(()=>unwrap(requireSupabase().from('catalogo_indicacoes').delete().eq('material_id',item.material_id)));}}>Excluir</button>{destino && <a href={destino} target="_blank" rel="noopener noreferrer">Ver no site ↗</a>}</div></td></tr>;
       })} />
     </section>
     {marketEditing && <MarketplaceEditor record={marketEditing !== "new" ? marketEditing : null} siteClassificado={marketEditing !== 'new' && classificacaoAtiva(siteConfig?.indicacoes.find(c => c.indicacao_id === marketEditing.material_id))} categories={categoriasExperimentais ? data.categories : data.categories.filter(c => categoriaMarca.get(c.id) === (marketEditing === "new" ? data.marcas.find(m => m.slug === "rava")?.id : indicacaoMarca.get(marketEditing.material_id)))} onSaved={refresh} onClose={()=>setMarketEditing(null)} />}
@@ -171,7 +178,10 @@ export default function CatalogAdmin({ materiais, locais, onSaved, show }: Pick<
         <div className="actions"><button className="primary" disabled={busy}>{categoryEdit.id ? "Salvar categoria" : "Criar categoria"}</button>{categoryEdit.id && <button type="button" onClick={() => { setCategoryEdit({ nome: "", slug: "", ativa: true }); setCategoryBrand(""); setCategoryParent(""); }}>Cancelar edição</button>}</div>
       </form>
       {error && <p role="alert" className="catalog-admin-error">{error}</p>}
-      <ul className="catalog-category-list">{data.categories.map(c => <li key={c.id}><span>{c.pai_id ? `${data.categories.find(p => p.id === c.pai_id)?.nome || "Categoria principal"} › ` : ""}{c.nome} · {nomeMarca(categoriaMarca.get(c.id))} · {c.ativa ? "Ativa" : "Inativa"}{c.marketplace ? " · Marketplace" : ""}</span><button disabled={busy} onClick={() => { setCategoryEdit(c); setCategoryBrand(categoriaMarca.get(c.id) || ""); setCategoryParent(c.pai_id || ""); }}>Editar</button><button disabled={busy} onClick={() => { if (window.confirm(`Excluir a categoria “${c.nome}”? Categorias com produtos ou subcategorias vinculados não podem ser excluídas.`)) run(() => unwrap(requireSupabase().from("catalogo_categorias").delete().eq("id", c.id))); }}>Excluir</button></li>)}</ul>
+      <ul className="catalog-category-list">{data.categories.map(c => <li key={c.id}><span>{c.pai_id ? `${data.categories.find(p => p.id === c.pai_id)?.nome || "Categoria principal"} › ` : ""}{c.nome} · {nomeMarca(categoriaMarca.get(c.id))} · {c.ativa ? "Ativa" : "Inativa"}{c.marketplace ? " · Marketplace" : ""}</span><button disabled={busy} onClick={() => { setCategoryEdit(c); setCategoryBrand(categoriaMarca.get(c.id) || ""); setCategoryParent(c.pai_id || ""); }}>Editar</button><button disabled={busy} onClick={async () => { if (await confirmAction({
+        title: "Excluir categoria?", message: `“${c.nome}” só poderá ser excluída se não houver produtos ou subcategorias vinculados.`,
+        confirmLabel: "Excluir categoria", destructive: true,
+      })) run(() => unwrap(requireSupabase().from("catalogo_categorias").delete().eq("id", c.id))); }}>Excluir</button></li>)}</ul>
     </CatalogDialog>}
   </div>;
 }

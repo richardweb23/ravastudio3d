@@ -1,6 +1,8 @@
-import type { AdminData, Show, Order, OrderItem, Subtask } from "../../adminTypes";
+import { useActionDialog } from "../../hooks/useActionDialog";
+import CorrecaoValorPedido from "./CorrecaoValorPedido";
+import type { AdminData, Show, Order, OrderItem, OrderActions, Subtask } from "../../adminTypes";
 import SearchSelect from '../SearchSelect.tsx';
-import { orderAdvanceWarning } from "../../lib/orderBoard.js";
+import { orderName, orderFinancial, orderAdvanceWarning } from "../../lib/orderBoard.js";
 import StatusBadge from '../StatusBadge.tsx';
 import RecebimentoModal from "./RecebimentoModal.tsx";
 import useCaixaPedido from "../../hooks/useCaixaPedido.js";
@@ -17,6 +19,7 @@ import PedidoDetalhes from "./PedidoDetalhes.tsx";
 const statusPriority: Record<string, number> = { recebido: 0, em_preparacao: 1, em_producao: 2, embalagem: 3, pronto: 4, entregue: 5 };
 
 export default function PedidosComLocal({
+  onItemStatusChange,
   subtarefas = [],
   materiais,
   locais,
@@ -26,9 +29,11 @@ export default function PedidosComLocal({
   pagamentos,
   onSaved,
   show,
-}: Pick<AdminData, "materiais" | "locais" | "vendedores" | "pedidos" | "pagamentos"> & { subtarefas?: Subtask[]; itens: OrderItem[]; show: Show; onSaved: () => void }) {
+}: Pick<AdminData, "materiais" | "locais" | "vendedores" | "pedidos" | "pagamentos"> & Pick<OrderActions, "onItemStatusChange"> & { subtarefas?: Subtask[]; itens: OrderItem[]; show: Show; onSaved: () => void }) {
+  const { confirmAction } = useActionDialog();
   const { open: caixaOpen, requestCaixa, finishCaixa } = useCaixaPedido();
   const [editor, setEditor] = useState<Order | "new" | null>(null);
+  const [correction, setCorrection] = useState<Order | null>(null);
   const [paymentOrder, setPaymentOrder] = useState<Order | null>(null);
   const [statusFilter, setStatusFilter] = useState("todos");
   const [paymentFilter, setPaymentFilter] = useState("todos");
@@ -46,22 +51,7 @@ export default function PedidosComLocal({
       window.removeEventListener("rava:pedido-status-filter", handler);
   }, []);
 
-  const financial = (order: Order) => {
-    const paid = pagamentos
-      .filter((item) => item.pedido_id === order.id && !item.estornado_em)
-      .reduce((sum, item) => sum + Number(item.valor), 0);
-    const balance = Math.max(0, Number(order.valor_total || 0) - paid);
-    return {
-      paid,
-      balance,
-      status:
-        paid >= Number(order.valor_total || 0)
-          ? "pago"
-          : paid > 0
-            ? "parcial"
-            : "pendente",
-    };
-  };
+  const financial = (order: Order) => orderFinancial(order, pagamentos);
   const invalidPeriod = Boolean(startDate && endDate && startDate > endDate);
   const visible = pedidos
     .filter(
@@ -69,7 +59,7 @@ export default function PedidosComLocal({
         (paymentFilter === "todos" || financial(order).status === paymentFilter) &&
         !invalidPeriod && (!startDate || order.data_pedido >= startDate) &&
         (!endDate || order.data_pedido <= endDate) &&
-        order.cliente.toLocaleLowerCase("pt-BR").includes(search.trim().toLocaleLowerCase("pt-BR")),
+        orderName(order).toLocaleLowerCase("pt-BR").includes(search.trim().toLocaleLowerCase("pt-BR")),
     )
     .sort((a, b) =>
       ((statusPriority[a.status] ?? 3) - (statusPriority[b.status] ?? 3)) ||
@@ -91,15 +81,26 @@ export default function PedidosComLocal({
       show("Pedidos entregues não podem voltar de status.", "error");
       return false;
     }
+    const orderItems = itens.filter(item => item.pedido_id === order.id);
+    if (status === "entregue" && orderItems.some(item => !item.concluido))
+      throw new Error("Marque todos os itens como Concluído antes de entregar.");
     const warning = orderAdvanceWarning(order, subtarefas, status);
-    if (status === 'pronto' && warning && !window.confirm(warning + '\n\nAvançar mesmo assim?')) return false;
+    if (status === 'pronto' && warning && !await confirmAction({
+      title: "Mover para Prontos para entrega?", message: warning, confirmLabel: "Mover mesmo assim",
+    })) return false;
     if (status === "entregue") {
       const info = financial(order);
-      if (info.balance > 0 && !window.confirm(`Restam ${fmtMoney(info.balance)}. Entregar mesmo assim?`))
-        return false;
-      if (!window.confirm([warning, "Confirmar entrega e baixa de estoque?"].filter(Boolean).join("\n\n"))) return false;
+      if (info.balance > 0 && !await confirmAction({
+        title: "Entregar com saldo pendente?",
+        message: `Ainda faltam ${fmtMoney(info.balance)} para quitar o pedido.`,
+        confirmLabel: "Continuar",
+      })) return false;
+      if (!await confirmAction({
+        title: "Confirmar entrega?",
+        message: [warning, "Os itens serão baixados do estoque."].filter(Boolean).join("\n\n"),
+        confirmLabel: "Entregar pedido",
+      })) return false;
     }
-    const orderItems = itens.filter(item => item.pedido_id === order.id);
     const caixa = status === "entregue" ? (orderItems.length && orderItems.every(item => item.caixa) ? orderItems[0].caixa : await requestCaixa()) : null;
     if (status === "entregue" && !caixa) return false;
     const { error } = await requireSupabase().rpc("alterar_status_pedido", {
@@ -117,12 +118,11 @@ export default function PedidosComLocal({
   async function removeOrder(order: Order) {
     if (order.status === "entregue")
       return show("Pedidos entregues não podem ser excluídos.", "error");
-    if (
-      !window.confirm(
-        `Excluir o pedido de ${order.cliente}? Os itens e pagamentos também serão excluídos.`,
-      )
-    )
-      return;
+    if (!await confirmAction({
+      title: "Excluir pedido?",
+      message: `O pedido de ${orderName(order)} será excluído junto com seus itens e pagamentos.`,
+      confirmLabel: "Excluir pedido", destructive: true,
+    })) return;
     const { error } = await requireSupabase().from("pedidos")
       .delete()
       .eq("id", order.id);
@@ -168,7 +168,10 @@ export default function PedidosComLocal({
           show={show}
         />
       )}
-      {detailOrder && <PedidoDetalhes key={detailOrder.id} subtasks={subtarefas.filter(task => task.pedido_id === detailId)} onStatusChange={changeStatus} order={detailOrder} items={itens.filter(item => item.pedido_id === detailId)} financial={financial(detailOrder)} onClose={() => setDetailId(null)} />}
+      {detailOrder && <PedidoDetalhes key={detailOrder.id} locais={locais} onItemStatusChange={onItemStatusChange} subtasks={subtarefas.filter(task => task.pedido_id === detailId)} onStatusChange={changeStatus} order={detailOrder} items={itens.filter(item => item.pedido_id === detailId)} financial={financial(detailOrder)} onClose={() => setDetailId(null)} />}
+      {correction && <CorrecaoValorPedido order={correction} items={itens.filter(item => item.pedido_id === correction.id)}
+        paid={financial(correction).paid} show={show} onClose={() => setCorrection(null)}
+        onSaved={() => { setCorrection(null); onSaved(); }} />}
       {paymentOrder && <RecebimentoModal key={paymentOrder.id} order={paymentOrder} items={itens.filter(item => item.pedido_id === paymentOrder.id)} materiais={materiais} balance={financial(paymentOrder).balance} onClose={() => setPaymentOrder(null)} onSaved={() => { setPaymentOrder(null); show('Pagamento registrado.'); onSaved(); }} />}
       <section className="panel table-panel orders-table">
         <div className="panel-title">
@@ -177,7 +180,7 @@ export default function PedidosComLocal({
         <div className="order-filters">
           <div className="order-filters-heading"><h3>Filtros</h3><button type="button" className="link" disabled={statusFilter === "todos" && paymentFilter === "todos" && !search && !startDate && !endDate} onClick={() => { setStatusFilter("todos"); setPaymentFilter("todos"); setSearch(""); setStartDate(""); setEndDate(""); }}>Limpar filtros</button></div>
           <div className="order-filter-fields">
-          <label className="order-search">Buscar cliente<input type="search" placeholder="Nome do cliente" value={search} onChange={event => setSearch(event.target.value)} /></label>
+          <label className="order-search">Buscar cliente ou Local<input type="search" placeholder="Nome do cliente ou Local" value={search} onChange={event => setSearch(event.target.value)} /></label>
           <label>
             Status do pedido
             <SearchSelect value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
@@ -203,7 +206,7 @@ export default function PedidosComLocal({
           <div className="sales-summary-heading"><h3 id="orders-summary-title">Resumo dos pedidos</h3><span>Conforme os filtros selecionados</span></div>
           <dl className="sales-summary-metrics orders-summary-metrics">
             <div><dt>Total dos pedidos</dt><dd>{fmtMoney(totals.total)}</dd><span>Valor dos pedidos selecionados</span></div>
-            <div><dt>Pago</dt><dd>{fmtMoney(totals.paid)}</dd><span>Recebimentos não estornados</span></div>
+            <div><dt>Pago</dt><dd>{fmtMoney(totals.paid)}</dd><span>Inclui comissões descontadas</span></div>
             <div><dt>Pendente</dt><dd>{fmtMoney(totals.balance)}</dd><span>Saldo a receber</span></div>
           </dl>
         </section>
@@ -212,7 +215,8 @@ export default function PedidosComLocal({
           return (
             <tr key={order.id}>
               <td className="order-description">
-                <strong>{order.cliente}</strong>
+                <strong>{orderName(order)}</strong>
+                {order.origem_venda === "local" && <small className="local-order-tag">Venda por Local</small>}
               </td>
               <td className="order-date">
                 {order.previsao_entrega ? new Date(order.previsao_entrega + "T12:00:00").toLocaleDateString("pt-BR") : "Não informada"}
@@ -222,22 +226,25 @@ export default function PedidosComLocal({
                 <StatusBadge value={info.status}>{info.status === "pago" ? "Quitado" : info.status === "parcial" ? "Parcial" : "Pendente"}</StatusBadge>
               </td>
               <td className="order-money"><strong>{fmtMoney(order.valor_total)}</strong></td>
-              <td className="order-money">{fmtMoney(info.paid)}</td>
+              <td className="order-money">{fmtMoney(info.paid)}{info.retained > 0 && <small className="local-order-tag">Descontado pelo Local · {fmtMoney(info.retained)}</small>}</td>
               <td className="order-money"><strong className={info.balance ? "negative" : ""}>{fmtMoney(info.balance)}</strong></td>
               <td>
                 <div className="row-actions order-table-actions">
-                  <button type="button" className="registration-icon-button" title="Ver detalhes" aria-label={`Ver detalhes do pedido de ${order.cliente}`} onClick={() => setDetailId(order.id)}>
+                  <button type="button" className="registration-icon-button" title="Ver detalhes" aria-label={`Ver detalhes do pedido de ${orderName(order)}`} onClick={() => setDetailId(order.id)}>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>
                   </button>
                   {order.status !== "entregue" && <>
-                    <button type="button" className="registration-icon-button" title="Editar pedido" aria-label={`Editar pedido de ${order.cliente}`} onClick={() => setEditor(order)}>
+                    <button type="button" className="registration-icon-button" title="Editar pedido" aria-label={`Editar pedido de ${orderName(order)}`} onClick={() => setEditor(order)}>
                       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 3 5 5-12 12-6 1 1-6L16 3Z" /><path d="m13 6 5 5" /></svg>
                     </button>
-                    <button type="button" className="registration-icon-button registration-icon-danger" title="Excluir pedido" aria-label={`Excluir pedido de ${order.cliente}`} onClick={() => removeOrder(order)}>
+                    <button type="button" className="registration-icon-button registration-icon-danger" title="Excluir pedido" aria-label={`Excluir pedido de ${orderName(order)}`} onClick={() => removeOrder(order)}>
                       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" /></svg>
                     </button>
                   </>}
-                  {info.balance > 0 && <button type="button" className="registration-icon-button" title="Registrar pagamento" aria-label={`Registrar pagamento do pedido de ${order.cliente}`} onClick={() => {  setPaymentOrder(order); }}>
+                  {order.status === "entregue" && order.origem_venda === "local" && <button type="button"
+                    title="Corrigir preço ou comissão" className="registration-icon-button"
+                    aria-label={`Corrigir preço ou comissão de ${orderName(order)}`} onClick={() => setCorrection(order)}>R$</button>}
+                  {info.balance > 0 && <button type="button" className="registration-icon-button" title="Registrar pagamento" aria-label={`Registrar pagamento do pedido de ${orderName(order)}`} onClick={() => {  setPaymentOrder(order); }}>
                     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3" /><path d="M2 9h20M6 15h4M17 12v6M14 15h6" /></svg>
                   </button>}
                 </div>

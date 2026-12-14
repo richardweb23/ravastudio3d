@@ -1,11 +1,14 @@
-.consignment-page { display: grid; gap: 22px; }
+.consignment-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
+.consignment-page > *, .consignment-page .data-table { min-width: 0; }
+.consignment-page .table-wrap { overflow-x: auto; }
+.consignment-page .consignment-filters > * { max-width: 100%; flex-wrap: wrap; }
 .consignment-page > .link { justify-self: start; }
 .consignment-page .page-header { margin-bottom: 0; }
 .consignment-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 20px; }
 .consignment-info div { display: grid; align-content: start; gap: 6px; min-width: 0; }
 .consignment-info span { color: #797168; font-size: 12px; }
 .consignment-info strong, .consignment-info p { margin: 0; font-size: 14px; overflow-wrap: anywhere; white-space: pre-wrap; }
-.consignment-metrics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+.consignment-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; }
 .consignment-metrics .metric { height: 100%; min-width: 0; }
 .consignment-metrics .metric strong { font-size: clamp(19px, 2vw, 29px); overflow-wrap: anywhere; }
 .consignment-pending .metric { border: 1px solid #bb8b48; background: #fbf0df; }
@@ -78,6 +81,10 @@
 .registration-dialog { padding: 0; border: 0; border-radius: 12px; background: var(--admin-paper); }
 .registration-dialog::backdrop { background: #18213a80; }
 .registration-dialog .panel { margin: 0; }
+
+/* Reserva espaço para a lista aberta sem deslocar os botões ao selecionar o caixa. */
+.caixa-pedido-dialog .form > label { padding-bottom: 11rem; }
+.caixa-pedido-dialog .actions { flex-wrap: wrap; }
 
 .registration-dialog fieldset { display: grid; gap: 14px; border: 0; margin: 0; padding: 0; min-width: 0; }
 .product-table-actions .registration-icon-button:disabled { opacity: .4; cursor: not-allowed; }

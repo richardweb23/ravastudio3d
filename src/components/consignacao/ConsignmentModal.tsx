@@ -1,3 +1,4 @@
+import { useActionDialog } from "../../hooks/useActionDialog";
 import type { Show, ChangeEvent } from "../../adminTypes";
 import { errorMessage } from "../../adminTypes";
 import type { Consignment } from "../../services/consignacao";
@@ -17,6 +18,7 @@ function localToday() { const date = new Date(); return [date.getFullYear(), Str
 function preview(value: string, count: string | number = 1) { try { return money(moneyInputCents(value) * Number(count || 0)); } catch { return "—"; } }
 
 export default function ConsignmentModal({ mode, product, data, onClose, onSaved, show }: { mode: keyof typeof titles; product?: Product; data: Consignment; onClose: () => void; onSaved: () => Promise<void>; show: Show }) {
+  const { confirmAction } = useActionDialog();
   const [form, setForm] = useState({ caixa: "", material_id: product?.id || "", quantidade: "1", outro_local_id: "", preco: centsToInput(product?.acordo?.preco_centavos || 0), repasse: centsToInput(product?.acordo?.repasse_centavos || 0), data: localToday(), observacoes: "", local_id: "" });
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -81,7 +83,7 @@ export default function ConsignmentModal({ mode, product, data, onClose, onSaved
           confirmation = mode === "retirada" ? "Devolver " + qty + " unidade(s) ao local selecionado, sem gerar venda ou repasse?" : mode === "entrada" ? "Transferir " + qty + " unidade(s) da origem selecionada para consignação?" : "Confirmar ajuste de " + (qty > 0 ? "+" : "") + qty + " unidade(s)?";
         }
       }
-      if (!window.confirm(confirmation)) return;
+      if (!await confirmAction({ title: titles[mode], message: confirmation })) return;
       setBusy(true);
       await execute();
       show("Operação registrada com sucesso.");
@@ -101,7 +103,7 @@ export default function ConsignmentModal({ mode, product, data, onClose, onSaved
           <label>Local<SearchSelect name="local_id" value={form.local_id} onChange={update}><option value="">Criar local exclusivo para este vendedor</option>{data.locais.filter(row => row.ativo && !partnerLocations.has(row.id)).map(row => <option key={row.id} value={row.id}>{row.nome}</option>)}</SearchSelect></label>
         </> : mode === "pagamento" ? <>
           <p>Selecione as vendas cujo repasse está sendo quitado integralmente.</p>
-          <div className="consignment-payment-options">{pending.map(sale => <label key={sale.id} className="checkbox-line"><input type="checkbox" checked={selected.includes(sale.id)} onChange={event => setSelected(event.target.checked ? [...selected, sale.id] : selected.filter(id => id !== sale.id))} /><span><strong>{data.materiais.find(row => row.id === sale.material_id)?.nome || "Produto"}</strong><small>{new Date(sale.data + "T12:00:00").toLocaleDateString("pt-BR")} · {formatNumber(sale.quantidade)} un.</small></span><b>{money(sale.repasse_total_centavos)}</b></label>)}</div>
+          <div className="consignment-payment-options">{pending.map(sale => <label key={sale.id} className="checkbox-line"><input type="checkbox" checked={selected.includes(sale.id)} onChange={event => setSelected(event.target.checked ? [...selected, sale.id] : selected.filter(id => id !== sale.id))} /><span><strong>{data.materiais.find(row => row.id === sale.material_id)?.nome || "Produto"}</strong><small>{new Date(sale.data + "T12:00:00").toLocaleDateString("pt-BR")} · {formatNumber(sale.quantidade)} un.{sale.pedido_local_id && " · Pedido " + sale.pedido_local_id.slice(0,8)}</small></span><b>{money(sale.repasse_total_centavos)}</b></label>)}</div>
           <div className="consignment-preview">Total selecionado <strong>{money(total)}</strong></div>
         </> : <>
           <ProductSearchSelect items={data.materiais} value={form.material_id} onChange={value => chooseProduct({ target: { value } })} required disabled={Boolean(product)} />

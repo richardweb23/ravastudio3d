@@ -14,6 +14,8 @@ export type Movement = Tables<"financeiro_movimentos"> & {
     valor_centavos?: number;
     parcela?: string;
     metodo?: string;
+    modalidade?: "cliente" | "integral" | "retencao" | null;
+    retido_centavos?: number;
     quantidade?: number;
     devolvida?: boolean;
     rateio?: { caixa: string; valor_centavos: number }[];

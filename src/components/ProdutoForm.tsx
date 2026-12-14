@@ -1,3 +1,4 @@
+import { useActionDialog } from "../hooks/useActionDialog";
 import type { AdminData, Show } from "../adminTypes";
 import { errorMessage } from "../adminTypes";
 import SearchSelect from './SearchSelect.tsx';
@@ -8,6 +9,7 @@ import { useId, useState } from "react";
 import { requireSupabase } from "../supabase.js";
 
 export default function ProdutoForm({ materiais = [], locais, estoqueLocal = [], produto = null, onSaved, onCancel, show }: Pick<AdminData, "locais"> & Partial<Pick<AdminData, "materiais" | "estoqueLocal">> & { produto?: AdminData["materiais"][number] | null; onSaved: (id: string) => void; onCancel?: () => void; show: Show }) {
+  const { requestValue } = useActionDialog();
   const editing = produto?.id;
   const costHelpId = useId();
   const [form, setForm] = useState<{ nome: string; categoria: string; custo_medio: number | string; filamento_gramas: number | string; filamento_valor_kg: number | string; quantidade: string; local_id: string }>(() => {
@@ -25,8 +27,11 @@ export default function ProdutoForm({ materiais = [], locais, estoqueLocal = [],
   });
   let automaticCost = null;
   try { automaticCost = filamentProductionCost(form.filamento_gramas, form.filamento_valor_kg); } catch { /* Validated when saving. */ }
-  function editManualCost() {
-    const value = window.prompt("Custo de produção (R$)", String(form.custo_medio || 0).replace(".", ","));
+  async function editManualCost() {
+    const value = await requestValue({
+      title: "Editar custo de produção", inputLabel: "Custo de produção (R$)", inputMode: "decimal",
+      initialValue: String(form.custo_medio || 0).replace(".", ","), confirmLabel: "Aplicar", required: true,
+    });
     if (value === null) return;
     const normalized = value.trim().replace(",", ".");
     if (!/^\d+(?:\.\d{1,2})?$/.test(normalized) || Number(normalized) >= 10000000000) {

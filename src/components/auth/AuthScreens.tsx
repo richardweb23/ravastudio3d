@@ -24,20 +24,23 @@ export function LoginScreen({ onMessage }: { onMessage: Message }) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [recovery, setRecovery] = useState(false);
+  const localLogin = import.meta.env.MODE === "localtest" && !recovery;
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
+    const login = email.trim();
+    const address = localLogin && !login.includes("@") ? `${login}@rava.test` : login;
     const { error } = recovery
       ? await requireSupabase().auth.resetPasswordForEmail(email, {
           redirectTo: managementUrl(),
         })
-      : await requireSupabase().auth.signInWithPassword({ email, password });
+      : await requireSupabase().auth.signInWithPassword({ email: address, password });
     setBusy(false);
     if (error) {
       onMessage(
         error.message === "Invalid login credentials"
-          ? "E-mail ou senha inválidos."
+          ? (localLogin ? "Usuário ou senha inválidos." : "E-mail ou senha inválidos.")
           : error.message,
         "error",
       );
@@ -58,15 +61,15 @@ export function LoginScreen({ onMessage }: { onMessage: Message }) {
         <p>
           {recovery
             ? "Informe seu e-mail para receber um link seguro."
-            : "Entre com a conta cadastrada no Supabase."}
+            : localLogin ? "Ambiente local de testes." : "Entre com a conta cadastrada no Supabase."}
         </p>
         <label>
-          E-mail
+          {localLogin ? "Usuário ou e-mail" : "E-mail"}
           <input
-            type="email"
+            type={localLogin ? "text" : "email"}
             value={email}
             onChange={(event) => setEmail(event.target.value)}
-            autoComplete="email"
+            autoComplete={localLogin ? "username" : "email"}
             required
           />
         </label>

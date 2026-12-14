@@ -1,3 +1,4 @@
+import { useActionDialog } from "../../hooks/useActionDialog";
 import { useEffect, useState } from "react";
 import { errorMessage } from "../../adminTypes";
 import { catalogCode, catalogMoney } from "../../lib/catalogo";
@@ -69,6 +70,7 @@ function PreviewRow({ item, rule, campaign, change }: {
 function CampaignEditor({ source, panel, productId, cancel, saved }: {
   source: Campanha; panel: Painel; productId?: string; cancel: () => void; saved: (message: string) => void;
 }) {
+  const { confirmAction } = useActionDialog();
   const [form, setForm] = useState(source);
   const [preview, setPreview] = useState<{data: Previa; form: Campanha}>();
   const [error, setError] = useState("");
@@ -100,11 +102,14 @@ function CampaignEditor({ source, panel, productId, cancel, saved }: {
   const stale = preview && preview.data.revisao !== panel.revisao;
   const updated = preview?.form === form;
   const canSave = updated && !stale && form.nome.trim() && (!scheduled || form.inicio) && !saving && items.length > 0;
-  function toggleBrand(brand: Marca) {
+  async function toggleBrand(brand: Marca) {
     const selected = form.marcas.includes(brand);
     const changed = Object.entries(form.alteracoes ?? {}).filter(([id]) => panel.produtos[id] !== brand);
     if (selected && changed.length !== Object.keys(form.alteracoes ?? {}).length &&
-        !window.confirm("Remover esta marca e descartar seus ajustes ainda não salvos?")) return;
+        !await confirmAction({
+          title: "Remover esta marca?", message: "Os ajustes ainda não salvos para essa marca serão descartados.",
+          confirmLabel: "Remover marca", destructive: true,
+        })) return;
     change({marcas: selected ? form.marcas.filter(m => m !== brand) : [...form.marcas,brand],
       alteracoes: selected ? Object.fromEntries(changed) : form.alteracoes});
   }
@@ -118,7 +123,11 @@ function CampaignEditor({ source, panel, productId, cancel, saved }: {
       setError(errorMessage(err,"Não foi possível salvar."));
     } finally { setSaving(false); }
   }
-  const back = () => { if (!saving && (form === source || window.confirm("Descartar os ajustes desta campanha?"))) cancel(); };
+  const back = async () => {
+    if (!saving && (form === source || await confirmAction({
+      title: "Descartar os ajustes desta campanha?", confirmLabel: "Descartar", destructive: true,
+    }))) cancel();
+  };
   return <CatalogDialog title={productId ? "Participação do produto" : form.id ? "Editar campanha" : "Nova campanha"} onClose={back} busy={saving}>
     <form className="promo-edit" onSubmit={e => {e.preventDefault(); void save();}}>
       <fieldset disabled={saving}>
@@ -167,6 +176,7 @@ function CampaignEditor({ source, panel, productId, cancel, saved }: {
 }
 
 export default function Promotions({ onClose, productId }: { onClose: () => void; productId?: string }) {
+  const { confirmAction } = useActionDialog();
   const [panel,setPanel] = useState<Painel>();
   const [edit,setEdit] = useState<Campanha>();
   const [notice,setNotice] = useState("");
@@ -183,7 +193,10 @@ export default function Promotions({ onClose, productId }: { onClose: () => void
     setNotice(message); setEdit(undefined); setPanel(undefined); setLoad(v => v+1);
   }
   async function end(c: Campanha, active: boolean) {
-    if (!panel || !window.confirm((active ? "Encerrar agora " : "Cancelar o agendamento de ") + "“" + c.nome + "”?")) return;
+    if (!panel || !await confirmAction({
+      title: active ? "Encerrar campanha agora?" : "Cancelar agendamento?", message: c.nome,
+      confirmLabel: active ? "Encerrar campanha" : "Cancelar agendamento", cancelLabel: "Voltar", destructive: true,
+    })) return;
     setBusy(true);
     try {
       await unwrap(requireSupabase().rpc("salvar_promocao",{p_dados:c,p_revisao:panel.revisao,p_encerrar:true}));

@@ -1,6 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { orderAdvanceWarning, orderTooltip, orderStages } from './orderBoard.js';
+import { defaultOrderStock, orderAdvanceWarning, orderTooltip, orderStages } from './orderBoard.js';
+test('novos pedidos priorizam o estoque principal ativo da Rava', () => {
+ const rava = { id:'r', nome:'Estoque principal Rava Studio', tipo:'principal', ativo:true };
+ const rivoxel = { ...rava, id:'v', nome:'Estoque principal Rivoxel' };
+ const seed = { ...rava, id:'s', nome:'Estoque principal', responsavel:'RAVA Studio 3D' };
+ assert.equal(defaultOrderStock([rivoxel,seed,rava]),'r');
+ assert.equal(defaultOrderStock([rivoxel,seed]),'s');
+ assert.equal(defaultOrderStock([rivoxel,{...rava,ativo:false},{...rava,tipo:'estabelecimento'}]),'');
+ assert.equal(defaultOrderStock([]),'');
+});
 test('avisos de avanço consideram apenas pendências do pedido e preservam liberdade de etapa', () => {
  const order = {id:'a', situacao:'bloqueado', situacao_descricao:'Falta filamento'};
  const tasks = [{pedido_id:'a',concluido:false},{pedido_id:'a',concluido:true},{pedido_id:'b',concluido:false}];

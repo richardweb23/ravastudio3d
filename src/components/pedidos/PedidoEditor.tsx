@@ -1,22 +1,18 @@
+import { useActionDialog } from "../../hooks/useActionDialog";
+import { ComissoesPedido } from "./ComissoesPedido";
+import { commissionSummary, type CommissionValues } from "../../lib/comissoesPedido";
+import { centsToInput } from "../../lib/financeiro";
+import { defaultOrderStock } from "../../lib/orderBoard";
+import { loadAllTableRows } from "../../services/tableRows";
 import ProductLabel from "../ProductLabel";
 import type { AdminData, Show, Order, OrderItem } from "../../adminTypes";
 import type { DraftItem } from "../../adminTypes";
 import SearchSelect from '../SearchSelect.tsx';
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { requireSupabase } from "../../supabase.js";
 import { formatMoney as fmtMoney, formatNumber as fmtNumber } from "../../lib/formatters.js";
 import { OrderItemModal } from "../ui/OrderItemModal.tsx";
 import Empty from "../Empty.tsx";
-
-function ConfirmOrderEdit({ saving, onConfirm, onBack }: { saving: boolean; onConfirm: () => void; onBack: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => { dialog.current?.showModal(); }, []);
-  return <dialog ref={dialog} className="panel modal-card order-confirm-dialog" aria-labelledby="order-confirm-title" aria-describedby="order-confirm-description" onCancel={event => { event.preventDefault(); if (!saving) onBack(); }}>
-    <h2 id="order-confirm-title">Confirmar alterações?</h2>
-    <p id="order-confirm-description">As informações deste pedido serão atualizadas. Deseja salvar as alterações?</p>
-    <div className="actions"><button type="button" onClick={onBack} disabled={saving} autoFocus>Voltar</button><button type="button" className="primary" disabled={saving} onClick={onConfirm}>{saving ? "Salvando…" : "Confirmar alterações"}</button></div>
-  </dialog>;
-}
 
 export default function PedidoEditor({
   order,
@@ -28,9 +24,9 @@ export default function PedidoEditor({
   onSaved,
   show,
 }: Pick<AdminData, "materiais" | "locais" | "vendedores"> & { order: Order | null; initialItems: OrderItem[]; onClose: () => void; onSaved: () => void; show: Show }) {
+  const { confirmAction } = useActionDialog();
   const blank = {
     cliente: "",
-    local_estoque_id: "",
     vendedor_id: "",
     previsao_entrega: "",
     desconto: "",
@@ -42,13 +38,35 @@ export default function PedidoEditor({
   const [draft, setDraft] = useState(() => ({
     ...blank,
     ...(order || {}),
+    local_estoque_id: order ? order.local_estoque_id || "" : defaultOrderStock(locais),
     links: order?.links || [],
     links_cores: (order?.links || []).map((_, index) => order?.links_cores?.[index] || ""),
     items: initialItems.map<DraftItem>((item) => ({ ...item, key: item.id })),
   }));
+  const [origin, setOrigin] = useState(order ? order.origem_venda || "legado" : "direta");
+  const [localId, setLocalId] = useState(order?.local_venda_id || "");
+  const [agreements, setAgreements] = useState<{id:string; values:CommissionValues; error?:string}>();
+  const [overrides, setOverrides] = useState<CommissionValues>(() => Object.fromEntries(
+    initialItems.map(item => [item.id, item.comissao_centavos == null ? "" : centsToInput(item.comissao_centavos)])
+  ));
+  const linked = origin === "local";
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!linked || !localId) return;
+    let active = true;
+    loadAllTableRows(requireSupabase().from("consignacao_produtos").select("material_id,repasse_centavos")
+      .eq("local_id", localId), ["material_id"]).then(result => {
+        if (active) setAgreements({id:localId, error:result.error?.message,
+          values:Object.fromEntries((result.data || []).map(row => [row.material_id,centsToInput(row.repasse_centavos)]))});
+      }).catch(() => { if (active) setAgreements({id:localId,values:{},error:"Não foi possível consultar os acordos."}); });
+    return () => { active = false; };
+  }, [localId, linked, retry]);
+  const ready = !linked || Boolean(localId && agreements?.id === localId && !agreements.error);
+  const values = Object.fromEntries(draft.items.map(item => [item.key!,
+    overrides[item.key!] ?? agreements?.values[item.material_id] ?? ""]));
+  const commissions = commissionSummary(draft.items, values);
   const [itemModal, setItemModal] = useState<DraftItem | null>(null);
   const [saving, setSaving] = useState(false);
-  const [confirming, setConfirming] = useState(false);
   const subtotal = draft.items.reduce(
     (sum, item) => sum + Number(item.quantidade) * Number(item.preco_unitario),
     0,
@@ -65,11 +83,15 @@ export default function PedidoEditor({
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!ready) return show('Selecione um Local e aguarde os acordos.', 'error');
     if (!draft.items.length)
       return show("Adicione pelo menos um produto.", "error");
     if (Number(draft.desconto || 0) > subtotal)
       return show("O desconto não pode ser maior que o subtotal.", "error");
-    if (order) return setConfirming(true);
+    if (order && !await confirmAction({
+      title: "Salvar alterações?", message: "As informações deste pedido serão atualizadas.",
+      confirmLabel: "Salvar alterações", cancelLabel: "Voltar",
+    })) return;
     await saveOrder();
   }
 
@@ -77,8 +99,10 @@ export default function PedidoEditor({
     if (saving) return;
     setSaving(true);
     const payload = {
+      origem_venda: origin === "legado" ? null : origin,
+      local_venda_id: linked ? localId : null,
       cliente: draft.cliente,
-      local_estoque_id: draft.local_estoque_id || null,
+      local_estoque_id: draft.local_estoque_id,
       vendedor_id: draft.vendedor_id || null,
       previsao_entrega: draft.previsao_entrega || null,
       desconto: Number(draft.desconto || 0),
@@ -87,6 +111,8 @@ export default function PedidoEditor({
       links_cores: draft.links.map((link, index) => ({ link: link.trim(), cor: (draft.links_cores[index] || "").trim() })).filter(item => item.link).map(item => item.cor),
     };
     const rows = draft.items.map((item) => ({
+      id: item.id,
+      comissao_centavos: linked ? commissions.cents[item.key!] : null,
       material_id: item.material_id,
       subtitulo: item.subtitulo || null,
       quantidade: Number(item.quantidade),
@@ -100,7 +126,7 @@ export default function PedidoEditor({
       p_itens: rows,
     });
     setSaving(false);
-    if (error) { setConfirming(false); return show(error.message, "error"); }
+    if (error) return show(error.message, "error");
     show(order ? "Pedido atualizado." : "Pedido criado.");
     onSaved();
   }
@@ -124,22 +150,42 @@ export default function PedidoEditor({
         </div>
         <section className="order-editor-section" aria-labelledby="order-customer-title">
         <h3 id="order-customer-title">Dados do pedido</h3>
+        <div className="form-grid">
+          <label>Origem da venda
+            <select value={origin} onChange={event => setOrigin(event.target.value)}>
+              {order && !order.origem_venda && <option value="legado">Manter regra anterior</option>}
+              <option value="direta">Venda direta da Rava</option>
+              <option value="local">Venda por Local</option>
+            </select>
+          </label>
+          {linked && <label>Local de venda
+            <SearchSelect required value={localId} onChange={e => {
+              if (e.target.value !== localId) { setLocalId(e.target.value); setOverrides({}); setAgreements(undefined); }
+            }}>
+              <option value="">Selecione o Local</option>
+              {locais.map(local => <option key={local.id} value={local.id}>{local.nome}</option>)}
+            </SearchSelect>
+          </label>}
+        </div>
+        {linked && localId && !ready && (agreements?.error
+          ? <p role="alert">{agreements.error} <button type="button" onClick={() => setRetry(n=>n+1)}>Tentar novamente</button></p>
+          : <p role="status">Consultando acordos do Local…</p>)}
         <label>
-          Cliente
+          {linked ? "Cliente final (opcional)" : "Cliente"}
           <input
             value={draft.cliente}
             onChange={(e) => update({ cliente: e.target.value })}
-            required
+            required={!linked}
           />
         </label>
         <div className="form-grid">
           <label>
             Local de saída padrão
             <SearchSelect
-              value={draft.local_estoque_id || ""}
+              required
+              value={draft.local_estoque_id}
               onChange={(e) => update({ local_estoque_id: e.target.value })}
             >
-              <option value="">Estoque principal</option>
               {locais.map((local) => (
                 <option key={local.id} value={local.id}>
                   {local.nome}
@@ -229,7 +275,7 @@ export default function PedidoEditor({
                   "Produto"}
                 {item.subtitulo ? ` — ${item.subtitulo}` : ""} ·{" "}
                 {fmtNumber(item.quantidade)} × {fmtMoney(item.preco_unitario)}
-                <small>Estoque: {locais.find(local => local.id === (item.local_estoque_id || draft.local_estoque_id))?.nome || "Estoque principal"} · Caixa: {item.caixa || "Definir na entrega"}</small>
+                <small>Estoque: {locais.find(local => local.id === (item.local_estoque_id || draft.local_estoque_id))?.nome || "Selecione o estoque de saída"} · Caixa: {item.caixa || "Definir na entrega"}</small>
               </ProductLabel>
               <span>
                 <button type="button" onClick={() => setItemModal(item)}>
@@ -253,6 +299,9 @@ export default function PedidoEditor({
           ))}
           {!draft.items.length && <Empty text="Nenhum item adicionado." />}
         </section>
+        {linked && ready && draft.items.length > 0 && <ComissoesPedido
+          items={draft.items.map(item => ({...item, materiais:materiais.find(m => m.id===item.material_id) || item.materiais}))}
+          values={values} onChange={setOverrides} />}
         <section className="order-editor-section order-pricing" aria-labelledby="order-pricing-title">
         <h3 id="order-pricing-title">Resumo do pedido</h3>
         <div className="discount-row">
@@ -283,7 +332,6 @@ export default function PedidoEditor({
           </button>
         </div>
       </form>
-      {confirming && <ConfirmOrderEdit saving={saving} onBack={() => setConfirming(false)} onConfirm={saveOrder} />}
       {itemModal && (
         <OrderItemModal
           item={itemModal}
@@ -291,6 +339,11 @@ export default function PedidoEditor({
           locais={locais}
           onClose={() => setItemModal(null)}
           onSave={(item) => {
+            if (item.key && item.material_id !== itemModal.material_id) {
+              const next = {...overrides};
+              delete next[item.key];
+              setOverrides(next);
+            }
             saveItem(item);
             setItemModal(null);
           }}

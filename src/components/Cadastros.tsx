@@ -1,3 +1,4 @@
+import { useActionDialog } from "../hooks/useActionDialog";
 import type { AdminData, Show } from "../adminTypes";
 import SearchSelect from './SearchSelect.tsx';
 import { useEffect, useRef, useState } from "react";
@@ -9,6 +10,7 @@ import RegistrationTables from "./consignacao/RegistrationTables.tsx";
 
 
 export default function Cadastros({ locais, vendedores, onSaved, show, onNavigate }: Pick<AdminData, "locais" | "vendedores"> & { onSaved: () => void; show: Show; onNavigate: (page: string) => void }) {
+  const { confirmAction } = useActionDialog();
   const emptyLocal = {
     nome: "",
     tipo: "vendedor" as AdminData["locais"][number]["tipo"],
@@ -39,7 +41,9 @@ export default function Cadastros({ locais, vendedores, onSaved, show, onNavigat
   const [vendedor, setVendedor] = useState(emptySeller);
   async function addLocal(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (editingLocalId && !local.ativo && locais.find(item => item.id === editingLocalId)?.ativo && !window.confirm("Desativar este local? O histórico será mantido.")) return;
+    if (editingLocalId && !local.ativo && locais.find(item => item.id === editingLocalId)?.ativo && !await confirmAction({
+      title: "Desativar local?", message: `O histórico de “${local.nome}” será mantido.`, confirmLabel: "Desativar",
+    })) return;
     const request = editingLocalId
       ? requireSupabase().from("locais_estoque").update(local).eq("id", editingLocalId)
       : requireSupabase().from("locais_estoque").insert(local);
@@ -67,12 +71,10 @@ export default function Cadastros({ locais, vendedores, onSaved, show, onNavigat
     setLocalOpen(true);
   }
   async function removeLocal(item: AdminData["locais"][number]) {
-    if (
-      !window.confirm(
-        `Excluir o local “${item.nome}”? Esta ação não pode ser desfeita.`,
-      )
-    )
-      return;
+    if (!await confirmAction({
+      title: "Excluir local?", message: `O local “${item.nome}” será excluído. Esta ação não pode ser desfeita.`,
+      confirmLabel: "Excluir local", destructive: true,
+    })) return;
     const { error } = await requireSupabase().from("locais_estoque")
       .delete()
       .eq("id", item.id);
@@ -95,7 +97,9 @@ export default function Cadastros({ locais, vendedores, onSaved, show, onNavigat
   }
   async function addVendedor(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (editingSeller && !vendedor.ativo && vendedores.find(item => item.id === editingSeller)?.ativo && !window.confirm("Desativar este vendedor? O histórico será mantido.")) return;
+    if (editingSeller && !vendedor.ativo && vendedores.find(item => item.id === editingSeller)?.ativo && !await confirmAction({
+      title: "Desativar vendedor?", message: `O histórico de “${vendedor.nome}” será mantido.`, confirmLabel: "Desativar",
+    })) return;
     const { error } = await (editingSeller ? requireSupabase().from("vendedores").update(vendedor).eq("id", editingSeller) : requireSupabase().from("vendedores").insert(vendedor));
     if (error) return show(error.message, "error");
     show(editingSeller ? "Vendedor atualizado." : "Vendedor cadastrado.");

@@ -1,3 +1,4 @@
+import { useActionDialog } from "../hooks/useActionDialog";
 import ProductLabel from "./ProductLabel";
 import type { AdminData, Show } from "../adminTypes";
 import SearchSelect from './SearchSelect.tsx';
@@ -10,6 +11,7 @@ import ProdutoForm from "./ProdutoForm.tsx";
 import { PRODUCT_CATEGORIES } from "../lib/produtos.js";
 
 export default function EstoqueComLocais({ materiais, locais, estoqueLocal, onSaved, show }: Pick<AdminData, "materiais" | "locais" | "estoqueLocal"> & { onSaved: () => void; show: Show }) {
+  const { confirmAction } = useActionDialog();
   const backdropStart = useRef(false);
   const [editing, setEditing] = useState<AdminData["materiais"][number] | null>(null);
   const [productSearch, setProductSearch] = useState("");
@@ -21,12 +23,10 @@ export default function EstoqueComLocais({ materiais, locais, estoqueLocal, onSa
     (!categoryFilter || (item.categoria || "Rivoxel") === categoryFilter)
   );
   async function remover(produto: AdminData["materiais"][number]) {
-    if (
-      !window.confirm(
-        `Excluir o produto “${produto.nome}”? Essa ação não pode ser desfeita.`,
-      )
-    )
-      return;
+    if (!await confirmAction({
+      title: "Excluir produto?", message: `O produto “${produto.nome}” será excluído. Esta ação não pode ser desfeita.`,
+      confirmLabel: "Excluir produto", destructive: true,
+    })) return;
     const { error } = await requireSupabase().from("materiais")
       .delete()
       .eq("id", produto.id);

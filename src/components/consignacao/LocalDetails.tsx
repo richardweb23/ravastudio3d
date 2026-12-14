@@ -1,3 +1,5 @@
+import { forecast } from "../../lib/comissoesPedido";
+import { AcertosPedidos } from "./AcertosPedidos";
 import ProductLabel from "../ProductLabel";
 import type { Show } from "../../adminTypes";
 import { errorMessage } from "../../adminTypes";
@@ -56,7 +58,10 @@ export default function LocalDetails({ type, id, onNavigate, onSaved, show }: { 
       <Metric label="Vendas realizadas" value={money(report.vendido)} />
       <div className="consignment-pending"><Metric label="Repasse pendente" value={money(report.pendente)} danger={report.pendente > 0} /></div>
       <Metric label="Repasse pago" value={money(report.pago)} />
+      <Metric label="Comissão prevista" value={money(report.prevista + data.pedidos.reduce((total,order) => total + forecast(order),0))} />
+      <Metric label="Comissão descontada" value={money(report.descontada)} />
     </div>
+    <AcertosPedidos data={data} show={show} refresh={async () => { await reload(); await onSaved(); }} />
     <section className="panel table-panel">
       <div className="panel-title"><h2>Produtos em consignação</h2><label className="consignment-search">Buscar produto<input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Nome do produto" /></label></div>
       {report.products.some(row => !row.acordo && row.disponivel > 0) && <p>Configure o preço e repasse dos produtos sem acordo para calcular seu valor potencial e registrar vendas.</p>}
@@ -76,14 +81,15 @@ export default function LocalDetails({ type, id, onNavigate, onSaved, show }: { 
     </section>
     <section className="panel table-panel">
       <h2>Histórico de vendas</h2>
-      <div className="consignment-filters"><FilterButtons label="Repasse" value={status} onChange={setStatus} options={[{ value: "", label: "Todos" }, { value: "pendente", label: "Repasse pendente" }, { value: "pago", label: "Repasse pago" }]} />
+      <div className="consignment-filters"><FilterButtons label="Repasse" value={status} onChange={setStatus} options={[{ value: "", label: "Todos" }, { value: "pendente", label: "Repasse pendente" }, { value: "pago", label: "Repasse pago" }, { value:"prevista", label:"Prevista" }, { value:"descontada", label:"Descontada" }, { value:"regularizar", label:"Correção pendente" }]} />
         <label>De<input type="date" value={period.start} onChange={event => setPeriod({ ...period, start: event.target.value })} /></label><label>Até<input type="date" value={period.end} min={period.start} onChange={event => setPeriod({ ...period, end: event.target.value })} /></label>
         <button className="link" onClick={() => { setStatus(""); setPeriod({ start: "", end: "" }); }}>Limpar filtros</button>
       </div>
       {invalidPeriod && <p className="negative" role="alert">A data inicial deve ser anterior ou igual à data final.</p>}
-      {data.vendas.some(sale => !sale.acordo_registrado) && <p>Vendas sem acordo registrado não geram repasse presumido. Os valores históricos de venda foram preservados.</p>}
-      <DataTable heads={["Data", "Produto", "Qtd.", "Venda / un.", "Total vendido", "Repasse / un.", "Total repasse", "Status", "Pagamento"]} empty="Nenhuma venda para os filtros selecionados." rows={sales.map(sale => <tr key={sale.id}>
-        <td>{date(sale.data)}</td><td><ProductLabel productId={sale.material_id}>{name(sale.material_id)}</ProductLabel></td><td>{qty(sale.quantidade)}</td><td>{money(sale.preco_unitario_centavos)}</td><td>{money(sale.devolvida_em ? 0 : sale.total_centavos)}</td><td>{money(sale.repasse_unitario_centavos)}</td><td>{money(sale.devolvida_em ? 0 : sale.repasse_total_centavos)}</td>
+      {data.vendas.some(sale => !sale.acordo_registrado && !sale.pedido_local_id) && <p>Vendas sem acordo registrado não geram repasse presumido. Os valores históricos de venda foram preservados.</p>}
+      <DataTable heads={["Data", "Origem", "Produto", "Qtd.", "Venda / un.", "Total vendido", "Repasse / un.", "Total repasse", "Status", "Pagamento"]} empty="Nenhuma venda para os filtros selecionados." rows={sales.map(sale => <tr key={sale.id}>
+        <td>{date(sale.data)}</td>
+        <td>{sale.pedido_local_id ? <span>Pedido {sale.pedido_local_id.slice(0,8)}{sale.cliente && " · " + sale.cliente}</span> : "Estoque"}</td><td><ProductLabel productId={sale.material_id}>{name(sale.material_id)}</ProductLabel></td><td>{qty(sale.quantidade)}</td><td>{money(sale.preco_unitario_centavos)}</td><td>{money(sale.devolvida_em ? 0 : sale.total_centavos)}</td><td>{sale.acordo_registrado ? money(sale.repasse_unitario_centavos) : "—"}</td><td>{sale.acordo_registrado ? money(sale.devolvida_em ? 0 : sale.repasse_total_centavos) : "—"}</td>
         <td><StatusBadge value={repasseStatus(sale)}>{repasseLabels[repasseStatus(sale)]}</StatusBadge></td><td>{date(data.pagamentos.find(payment => payment.id === sale.pagamento_id)?.data_pagamento)}</td>
       </tr>)} />
     </section>
