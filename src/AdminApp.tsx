@@ -30,6 +30,7 @@ import CalculadoraCustos from "./components/CalculadoraCustos.tsx";
 import CalculadoraEscala from "./components/CalculadoraEscala.tsx";
 import EstimativaImpressao from "./components/EstimativaImpressao.tsx";
 import FinanceiroModule from "./components/financeiro/FinanceiroModule.tsx";
+import Resultados from "./components/financeiro/Resultados.tsx";
 import PreviousMonthPayablesAlert from "./components/financeiro/PreviousMonthPayablesAlert.tsx";
 
 import LocalDetails from "./components/consignacao/LocalDetails.tsx";
@@ -81,6 +82,7 @@ const utilityNavigation = [
 
 const financeNavigation = [
   ["financeiro", "Visão geral"],
+  ["financeiroResultados", "Resultados"],
   ["financeiroCaixa", "Caixa e extrato"],
   ["financeiroReembolsos", "Reembolsos aos sócios"],
   ["financeiroContas", "Contas a pagar"],
@@ -401,6 +403,7 @@ export default function AdminApp() {
     estimativaImpressao: <EstimativaImpressao />,
     historico: <HistoricoPage vendas={data.vendas} materiais={data.materiais} locais={data.locais} vendedores={data.vendedores} />,
     financeiro: <FinanceiroModule onDataChanged={refreshPayablesAlert} page="financeiro" onNavigate={navigate} show={show} />,
+    financeiroResultados: <Resultados />,
     financeiroCaixa: <FinanceiroModule onDataChanged={refreshPayablesAlert} page="financeiroCaixa" onNavigate={navigate} show={show} />,
     financeiroReembolsos: <FinanceiroModule onDataChanged={refreshPayablesAlert} page="financeiroReembolsos" onNavigate={navigate} show={show} />,
     financeiroContas: <FinanceiroModule onDataChanged={refreshPayablesAlert} page="financeiroContas" onNavigate={navigate} show={show} />,

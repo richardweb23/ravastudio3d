@@ -40,6 +40,9 @@ export default defineConfig(({ mode }) => {
       input: {
         site: resolve(projectDir, "index.html"),
         gestao: resolve(projectDir, "gestao/index.html"),
+        ...(process.env.RAVA_PREVIEW_MODE !== "public" ? {
+          resultados: resolve(projectDir, "gestao/financeiro/resultados/index.html"),
+        } : {}),
         links: resolve(projectDir, "links/index.html"),
         catalogo: resolve(projectDir, "catalogo/index.html"),
         ...(process.env.RAVA_PREVIEW_MODE === "staging" ? {

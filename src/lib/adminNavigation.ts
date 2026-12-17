@@ -18,6 +18,7 @@ export const adminPageRoutes = Object.freeze({
   estimativaImpressao: "estimativa-impressao",
   historico: "historico",
   financeiro: "financeiro",
+  financeiroResultados: "financeiro/resultados",
   financeiroCaixa: "financeiro/caixa",
   financeiroReembolsos: "financeiro/reembolsos",
   financeiroContas: "financeiro/contas-a-pagar",

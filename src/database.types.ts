@@ -9,6 +9,12 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      resultados_custos: {
+        Row: { id: string; venda_id: string; custo_unitario: number; origem: "backup" | "revisao"; autor: string | null; criado_em: string }
+        Insert: { venda_id: string; custo_unitario: number; origem: "backup" | "revisao" }
+        Update: never
+        Relationships: []
+      }
       marcas: {
         Row: { id: string; slug: string; nome: string; ativa: boolean; created_at: string; updated_at: string }
         Insert: { id?: string; slug: string; nome: string; ativa?: boolean; created_at?: string; updated_at?: string }

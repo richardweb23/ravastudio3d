@@ -12,12 +12,13 @@ import { catalogClickParameters, catalogSearchTerm, trackCatalogClick, trackCata
 import ProductDetail from "./components/catalogo/ProductDetail.tsx";
 import CatalogDialog from "./components/catalogo/CatalogDialog.tsx";
 const currentSlug = () => new URLSearchParams(window.location.search).get("produto") || window.location.pathname.match(/^\/produto\/([a-z0-9-]+)\/?$/)?.[1] || null;
+const defaultOrder = "destaque";
 export default function CatalogPage() {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [siteCategory, setSiteCategory] = useState<"" | "rava" | "rivoxel">("");
-  const [order, setOrder] = useState("novos");
+  const [order, setOrder] = useState(defaultOrder);
   const [price, setPrice] = useState<PriceRange>({ min: null, max: null });
   const priceActive = price.min !== null || price.max !== null;
   const [openMenu, setOpenMenu] = useState("");
@@ -176,8 +177,8 @@ export default function CatalogPage() {
             </div>
           </div>
         </div>
-        {(search || query || category || siteCategory || priceActive || price.antigos || order !== "novos") && <button className="catalog-clear-filters" type="button" onClick={() => {
-          setSearch(""); setQuery(""); setCategory(""); setSiteCategory(""); setPrice({ min: null, max: null }); setOrder("novos"); setOffset(0); setOpenMenu("");
+        {(search || query || category || siteCategory || priceActive || price.antigos || order !== defaultOrder) && <button className="catalog-clear-filters" type="button" onClick={() => {
+          setSearch(""); setQuery(""); setCategory(""); setSiteCategory(""); setPrice({ min: null, max: null }); setOrder(defaultOrder); setOffset(0); setOpenMenu("");
         }}>Limpar filtros</button>}
         <div className="catalog-toolbar">
           <p className="catalog-count" role="status">{loading ? "Carregando…" : `${result.total} produto${result.total === 1 ? "" : "s"}`}</p>
