@@ -3,8 +3,10 @@ import { errorMessage } from "../../adminTypes";
 import { formatBRLCents as money, currentMonthKey } from "../../lib/financeiro";
 import { formatNumber } from "../../lib/formatters";
 import { buildResults, summarize, type ResultRow } from "../../lib/resultados";
+import { downloadResultsExcel } from "../../lib/resultadosExcel";
 import { SALES_BOXES } from "../../lib/vendas";
-import { loadResults, saveResultCost, type ResultsData } from "../../services/resultados";
+import { catalogImageUrl } from "../../services/catalogo";
+import { loadResultProduct, loadResults, saveResultCost, type ResultsData } from "../../services/resultados";
 import Header from "../Header";
 import FilterButtons from "../ui/FilterButtons";
 import "./resultados.css";
@@ -53,7 +55,9 @@ export default function Resultados() {
   const [review, setReview] = useState(false);
   const [costValues, setCostValues] = useState<Record<string,string>>({});
   const [saving, setSaving] = useState("");
+  const [exporting, setExporting] = useState(false);
   const [details, setDetails] = useState<ResultRow | null>(null);
+  const [productDetails, setProductDetails] = useState<string | null>(null);
   const [movementType, setMovementType] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const loadingRequest = useRef(0);
@@ -77,10 +81,11 @@ export default function Resultados() {
     const initial = window.setTimeout(() => void refresh(), 0);
     return () => { window.clearTimeout(initial); mounted.current = false; };
   }, []);
+  const dialogOpen = !!(details || productDetails);
   useEffect(() => {
-    if (details) dialog.current?.showModal();
+    if (dialogOpen) dialog.current?.showModal();
     else dialog.current?.close();
-  }, [details]);
+  }, [dialogOpen]);
 
   const today = localToday();
   const all = useMemo(() => data ? buildResults(data, today) : null, [data, today]);
@@ -98,9 +103,16 @@ export default function Resultados() {
   const byMonth = months.map(month => ({ month, ...summarize(rows.filter(r => r.date.startsWith(month))) }));
   const fullScale = Math.max(1, ...byMonth.flatMap(m => [Math.abs(m.amount), Math.abs(m.profit)]));
   const selectedRows = rows.filter(row => row.date.startsWith(selected));
+  const visibleDetails = selectedRows.filter(row => !movementType || row.kind === movementType);
   const selection = summarize(selectedRows);
   const issues = (all?.sales ?? []).filter(r => r.costMissing && (!box || box === r.box) && r.date.slice(0,7) >= first && r.date.slice(0,7) <= last);
   const salesView = view === "sales";
+  const entries = rows.filter(r => r.amount > 0 && !["estorno", "devolucao_cliente"].includes(r.kind ?? ""))
+    .reduce((value, row) => value + row.amount, 0);
+  const undated = (all?.undated ?? []).filter(r => !r.date && (!box || r.box === box));
+  const destinations = salesView ? [] :
+    (box ? [box] : [...new Set([...SALES_BOXES, "Materiais", ...rows.map(row => row.box)])])
+      .map(name => ({ name, amount: summarize(rows.filter(row => row.box === name)).amount }));
   const mainTitle = salesView ? "Faturamento" : "Recebido após ajustes";
   const valueField = salesView ? "quantity" : "amount";
   const groupKey = (r: ResultRow) => salesView ? r.product ?? r.id : r.operation;
@@ -110,7 +122,28 @@ export default function Resultados() {
   const costAngle = total.amount > 0 ? 100 * total.cost / total.amount : 0;
   const commissionAngle = total.amount > 0 ? costAngle + 100 * total.commission / total.amount : 0;
   const resetSelection = () => { setSelected(""); setMovementType(""); };
+  const closeDetails = () => { setDetails(null); setProductDetails(null); };
+  const rankedProduct = data?.products.find(product => product.id === productDetails);
+  const rankedProductRows = productDetails ? rows.filter(row => row.product === productDetails) : [];
   const detailRows = details?.orderId ? all?.orderRows.get(details.orderId) ?? [] : details?.saleId && all?.standalone.has(details.saleId) ? [all.standalone.get(details.saleId)!] : [];
+
+  async function exportExcel() {
+    setExporting(true);
+    setError("");
+    try {
+      await downloadResultsExcel({
+        salesView, box: box || "Consolidado", first, last, total, months: byMonth,
+        topAmount, topProfit, destinations, entries, issues, showIssues: review,
+        undated: undated.length ? summarize(undated).amount : undefined,
+        detail: selected ? { month: selected, type: types[movementType] ?? "", rows: visibleDetails } : undefined,
+        movementLabels: types,
+      });
+    } catch (failure) {
+      setError(errorMessage(failure, "Não foi possível baixar o Excel."));
+    } finally {
+      setExporting(false);
+    }
+  }
 
   async function save(row: ResultRow) {
     const raw = costValues[row.id]?.trim();
@@ -132,7 +165,9 @@ export default function Resultados() {
   }
 
   return <section className="results-page">
-    <Header title="Resultados" subtitle="Vendas, recebimentos e lucro após comissões." />
+    <Header title="Resultados" subtitle="Vendas, recebimentos e lucro após comissões."
+      action={<button type="button" className="primary" disabled={loading || exporting || !data || first > last}
+        onClick={() => void exportExcel()}>{exporting ? "Preparando Excel…" : "Baixar Excel"}</button>} />
     <div className="panel results-controls">
       <label>Caixa<select value={box} onChange={e => { setBox(e.target.value); resetSelection(); }}>
         <option value="">Consolidado</option>{SALES_BOXES.map(b => <option key={b}>{b}</option>)}
@@ -167,7 +202,7 @@ export default function Resultados() {
           ["Margem após comissões", margin(total)], ["Lucro bruto", total.partial && !total.covered && !total.gross ? "—" : money(total.gross)],
           ["Custos de produção", money(total.cost)], ["Comissões", money(total.commission)],
           ...(salesView ? [["Unidades", formatNumber(total.quantity)], ["Recebido pelas vendas", money(total.received)], ["A receber", money(total.pending)]] :
-            [["Entradas", money(rows.filter(r => r.amount > 0 && !["estorno", "devolucao_cliente"].includes(r.kind ?? "")).reduce((v,r) => v+r.amount,0))]]),
+            [["Entradas", money(entries)]]),
         ].map(([label,value], index) => <div className={index === 1 ? "metric results-featured" : "metric"} key={label}>
           <span>{label}</span><strong>{value}</strong>
           {[1,2,3].includes(index) && (total.partial || total.estimated) && <small>{total.partial ? "Parcial" : "Inclui estimativas"}</small>}
@@ -187,10 +222,10 @@ export default function Resultados() {
         </form>)}
       </div>}
       {!salesView && !box && <div className="panel results-note">
-        <p><strong>Materiais</strong> · {money(summarize(rows.filter(r => r.box === "Materiais")).amount)} incluídos no consolidado</p>
+        <p><strong>Materiais</strong> · {money(destinations.find(d => d.name === "Materiais")?.amount ?? 0)} incluídos no consolidado</p>
       </div>}
-      {!salesView && !!all?.undated.filter(r => !r.date && (!box || r.box === box)).length && <div className="panel results-note">
-        <p>Recebimentos sem data confirmada · {money(summarize(all.undated.filter(r => !r.date && (!box || r.box === box))).amount)} fora da série mensal</p>
+      {!salesView && undated.length > 0 && <div className="panel results-note">
+        <p>Recebimentos sem data confirmada · {money(summarize(undated).amount)} fora da série mensal</p>
       </div>}
       <section className="panel results-section">
         <h2>{salesView ? "Vendas e lucro após comissões" : "Recebimentos e lucro proporcional"}</h2>
@@ -216,7 +251,7 @@ export default function Resultados() {
             <thead><tr><th>Data</th><th>{salesView ? "Produto" : "Origem"}</th><th>Caixa</th>
               {salesView && <><th>Unidades</th><th>Desconto</th></>}
               <th>Valor</th><th>Custo</th><th>Comissões</th><th>Lucro após comissões</th></tr></thead>
-            <tbody>{selectedRows.filter(r => !movementType || r.kind === movementType).map(r => <tr key={r.id}>
+            <tbody>{visibleDetails.map(r => <tr key={r.id}>
               <td>{dateLabel(r.date)}</td><td><button className="link" onClick={() => setDetails(r)}>{r.name}</button>{r.kind && <small>{types[r.kind]}</small>}</td><td>{r.box}</td>
               {salesView && <><td>{formatNumber(r.quantity)}</td><td>{money(r.discount)}</td></>}
               <td>{money(r.amount)}</td><td>{r.costMissing ? "—" : money(r.cost)}</td><td>{money(r.commission)}</td>
@@ -241,15 +276,18 @@ export default function Resultados() {
             </dl>
             {total.partial && <p>Composição parcial devido a valores pendentes.</p>}
           </> : <dl className="results-breakdown">
-            {(box ? [box] : [...new Set([...SALES_BOXES,"Materiais", ...rows.map(r => r.box)])]).map(b =>
-              <div key={b}><dt>{b}</dt><dd>{money(summarize(rows.filter(r => r.box === b)).amount)}</dd></div>)}
+            {destinations.map(({ name, amount }) =>
+              <div key={name}><dt>{name}</dt><dd>{money(amount)}</dd></div>)}
           </dl>}
         </section>
         {[[salesView ? "Produtos mais vendidos" : "Maiores recebimentos", topAmount, valueField],
           [salesView ? "Produtos mais lucrativos" : "Maiores lucros proporcionais", topProfit, "profit"]].map(([label,list,field]) =>
           <section className="panel results-section" key={String(label)}><h2>{String(label)}</h2>
             <ol className="results-rank">{(list as typeof topAmount).map(({id,row,total}) => <li key={id}>
-              <button className="link" onClick={() => setDetails(row)}>{row.name}</button>
+              <button className="link" onClick={() => {
+                if (salesView && row.product) setProductDetails(row.product);
+                else setDetails(row);
+              }}>{row.name}</button>
               <strong>{field === "quantity" ? formatNumber(total.quantity) : money(total[field === "profit" ? "profit" : "amount"])}</strong>
               {field === "profit" && total.partial && <small>Parcial</small>}
             </li>)}</ol>
@@ -267,9 +305,19 @@ export default function Resultados() {
         </table></div>
       </section>
     </>}
-    <dialog ref={dialog} className="panel results-dialog" onCancel={e => { e.preventDefault(); setDetails(null); }}>
+    <dialog ref={dialog} className={productDetails ? "panel modal-card order-details-dialog sale-details-dialog" : "panel results-dialog"} aria-labelledby="results-detail-title"
+      onCancel={e => { e.preventDefault(); closeDetails(); }}>
+      {productDetails && <RankedProductDetails
+        key={productDetails}
+        id={productDetails}
+        name={rankedProduct?.nome ?? rankedProductRows[0]?.name ?? "Produto"}
+        fallbackImage={rankedProduct?.imagem_url}
+        total={summarize(rankedProductRows)}
+        scope={[box || "Consolidado", first === last ? monthLabel(first) : monthLabel(first) + " a " + monthLabel(last)].join(" · ")}
+        onClose={closeDetails}
+      />}
       {details && <>
-        <div className="results-section-title"><h2>{details.name}</h2><button onClick={() => setDetails(null)}>Fechar</button></div>
+        <div className="results-section-title"><h2 id="results-detail-title">{details.name}</h2><button onClick={closeDetails}>Fechar</button></div>
         <p>{dateLabel(details.date)} · {details.box} · {money(details.amount)}</p>
         {details.orderId && <p>Pedido {details.orderId.slice(0,8)} · {data?.orders.find(o => o.id === details.orderId)?.cliente}</p>}
         {detailRows.length > 0 && <ul>{detailRows.map(r => <li key={r.id}>{r.name} · {formatNumber(r.quantity)} un. · {money(r.amount)} · Custo {r.costMissing ? "pendente" : money(r.cost)}</li>)}</ul>}
@@ -281,6 +329,60 @@ export default function Resultados() {
       </>}
     </dialog>
   </section>;
+}
+
+function RankedProductDetails({ id, name, fallbackImage, total, scope, onClose }: {
+  id: string;
+  name: string;
+  fallbackImage?: string | null;
+  total: ReturnType<typeof summarize>;
+  scope: string;
+  onClose: () => void;
+}) {
+  const [product, setProduct] = useState<Awaited<ReturnType<typeof loadResultProduct>>>();
+  const [failedImages, setFailedImages] = useState<string[]>([]);
+  useEffect(() => {
+    let active = true;
+    loadResultProduct(id).then(result => {
+      if (active) setProduct(result);
+    }).catch(() => {
+      if (active) setProduct({ summary: "", photo: null, incomplete: true });
+    });
+    return () => { active = false; };
+  }, [id]);
+  const catalogImage = catalogImageUrl(product?.photo?.caminho);
+  const legacyImage = fallbackImage && /^https?:\/\//i.test(fallbackImage) ? fallbackImage : "";
+  const image = [catalogImage, legacyImage].find(url => url && !failedImages.includes(url));
+  return <div className="order-dialog-layout">
+    <div className="modal-heading">
+      <div><h2 id="results-detail-title">{name}</h2><p>{scope}</p></div>
+      <button type="button" className="close-modal" aria-label="Fechar detalhes" onClick={onClose}>×</button>
+    </div>
+    <div className="order-dialog-body">
+      <section className="sale-details-section results-product-info" aria-label="Informações do produto">
+        {image ? <img src={image} alt={(image === catalogImage && product?.photo?.alt) || name}
+          onError={() => setFailedImages(images => [...images, image])} /> :
+          <div className="results-product-photo-empty">{product ? "Foto indisponível" : "Carregando foto…"}</div>}
+        <div>
+          <h3>Resumo do produto</h3>
+          <p>{product ? product.summary || (product.incomplete ? "Não foi possível consultar o resumo." : "Sem resumo cadastrado.") : "Carregando resumo…"}</p>
+        </div>
+      </section>
+      <section className="sale-details-section">
+        <h3>Resultados do produto</h3>
+        <dl className="sale-details-grid">
+          <div><dt>Unidades vendidas</dt><dd>{formatNumber(total.quantity)}</dd></div>
+          <div><dt>Faturamento após descontos</dt><dd>{money(total.amount)}</dd></div>
+          <div><dt>Lucro após comissões{total.partial ? " (parcial)" : ""}</dt>
+            <dd>{total.partial && !total.covered && !total.profit ? "—" : money(total.profit)}</dd></div>
+          <div><dt>Margem{total.partial ? " parcial" : ""}</dt><dd>{margin(total)}</dd></div>
+        </dl>
+      </section>
+    </div>
+    <div className="actions order-dialog-footer">
+      <button type="button" onClick={onClose}>Fechar</button>
+    </div>
+  </div>;
 }
 
 function MarginChart({ months }: { months: Array<ReturnType<typeof summarize> & {month:string}> }) {

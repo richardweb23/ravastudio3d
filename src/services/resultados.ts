@@ -26,7 +26,7 @@ export async function loadResults() {
     rows(client.from("vendas").select("*")),
     rows(client.from("pedidos").select("id,cliente,valor_total,origem_venda")),
     rows(client.from("pedido_itens").select("*")),
-    rows(client.from("materiais").select("id,nome,custo_medio")),
+    rows(client.from("materiais").select("id,nome,custo_medio,imagem_url")),
     rows(client.from("pedido_pagamentos").select("*")),
     rows(client.from("repasses_locais").select("*")),
     rows(client.from("resultados_custos").select("*")),
@@ -36,6 +36,20 @@ export async function loadResults() {
 }
 
 export type ResultsData = Awaited<ReturnType<typeof loadResults>>;
+
+export async function loadResultProduct(productId: string) {
+  const client = requireSupabase();
+  const [catalog, photos] = await Promise.all([
+    client.from("catalogo_produtos").select("resumo").eq("material_id", productId).maybeSingle(),
+    client.from("catalogo_imagens").select("caminho,alt").eq("material_id", productId)
+      .eq("estado", "pronta").order("ordem").order("id").limit(1).maybeSingle(),
+  ]);
+  return {
+    summary: catalog.data?.resumo.trim() || "",
+    photo: photos.data,
+    incomplete: !!(catalog.error || photos.error),
+  };
+}
 
 export async function saveResultCost(saleId: string, unitCost: number) {
   const { error } = await requireSupabase().from("resultados_custos").insert({
