@@ -261,6 +261,10 @@ function Expenses({ data, socios, onReload, show }: WithData & Mutations) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
+  const [status, setStatus] = useState("");
+  const [responsible, setResponsible] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const totalCents = reaisToCents(form.valor);
   const installmentsByExpense = new Map<string, Parcela[]>();
   for (const installment of data.parcelas) {
@@ -268,14 +272,28 @@ function Expenses({ data, socios, onReload, show }: WithData & Mutations) {
     items.push(installment);
     installmentsByExpense.set(installment.despesa_id, items);
   }
-  const isPaid = (expense: Expense) => {
+  const expenseStatus = (expense: Expense) => {
     const items = installmentsByExpense.get(expense.id) || [];
-    return items.length > 0 && items.every((item) => item.pago);
+    const paid = items.filter(item => item.pago).length;
+    if (expense.cancelada_em) return "Cancelada";
+    if (items.length > 0 && paid === items.length) return "Paga";
+    if (paid > 0) return "Parcialmente paga";
+    if (items.some(item => installmentStatus(item) === "vencido")) return "Vencida";
+    return "Pendente";
   };
+  const responsibleKey = (expense: Expense) =>
+    expense.responsavel_empresa ? "rava" : expense.responsavel_socio_id || "ambos";
+  const expenseStatuses = ["Paga", "Parcialmente paga", "Vencida", "Pendente", "Cancelada"];
+  const query = search.trim().toLocaleLowerCase("pt-BR");
   const filtered = data.despesas.filter((item) => {
-    const query = search.trim().toLocaleLowerCase("pt-BR");
-    return (!query || `${item.numero_compra || ""} ${item.nome} ${item.fornecedor || ""}`.toLocaleLowerCase("pt-BR").includes(query)) && (!category || item.categoria_id === category);
-  }).sort((a, b) => Number(isPaid(a)) - Number(isPaid(b)));
+    return (!query || `${item.numero_compra || ""} ${item.nome} ${item.fornecedor || ""}`.toLocaleLowerCase("pt-BR").includes(query))
+      && (!category || item.categoria_id === category)
+      && (!status || expenseStatus(item) === status)
+      && (!responsible || responsibleKey(item) === responsible)
+      && (!startDate || item.data_compra >= startDate)
+      && (!endDate || item.data_compra <= endDate);
+  }).sort((a, b) => b.data_compra.localeCompare(a.data_compra)
+    || (b.created_at || "").localeCompare(a.created_at || "") || b.id.localeCompare(a.id));
   function edit(item: Expense) {
     setEditingId(item.id);
     setForm({
@@ -333,11 +351,21 @@ function Expenses({ data, socios, onReload, show }: WithData & Mutations) {
         <aside className="panel finance-form-aside"><span className="eyebrow">Prévia</span><h2>{form.quantidade_parcelas || 1} parcela(s)</h2><p>A soma das parcelas sempre será exatamente igual ao valor total, inclusive quando houver diferença de um centavo.</p><strong>{formatBRLCents(totalCents)}</strong></aside>
       </div>
       <section className="panel table-panel">
-        <div className="panel-title finance-list-title"><h2>Compras cadastradas</h2><div className="finance-filters"><input type="search" aria-label="Pesquisar por ID da compra, nome ou loja" placeholder="ID da compra, nome ou loja" value={search} onChange={(e) => setSearch(e.target.value)} /><SearchSelect aria-label="Filtrar compras por categoria" value={category} onChange={(e) => setCategory(e.target.value)}><option value="">Todas as categorias</option>{data.categorias.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}</SearchSelect></div></div>
+        <div className="panel-title finance-list-title"><h2>Compras cadastradas</h2></div>
+        <div className="finance-filter-grid finance-expense-filters">
+          <label>Pesquisar<input type="search" aria-label="Pesquisar por ID da compra, nome ou loja" placeholder="ID da compra, nome ou loja" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
+          <label>Categoria<SearchSelect aria-label="Filtrar compras por categoria" value={category} onChange={(e) => setCategory(e.target.value)}><option value="">Todas as categorias</option>{data.categorias.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}</SearchSelect></label>
+          <label>Status<SearchSelect aria-label="Filtrar compras por status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Todos os status</option>{expenseStatuses.map(value => <option key={value} value={value}>{value}</option>)}</SearchSelect></label>
+          <label>Responsável<SearchSelect aria-label="Filtrar compras por responsável" value={responsible} onChange={(e) => setResponsible(e.target.value)}><option value="">Todos os responsáveis</option><option value="ambos">Ambos</option><option value="rava">RAVA</option>{socios.map(partner => <option key={partner.id} value={partner.id}>{partner.nome}</option>)}</SearchSelect></label>
+          <label>Data inicial da compra<input type="date" value={startDate} max={endDate || undefined} onChange={e => setStartDate(e.target.value)} /></label>
+          <label>Data final da compra<input type="date" value={endDate} min={startDate || undefined} onChange={e => setEndDate(e.target.value)} /></label>
+        </div>
+        {startDate && endDate && startDate > endDate && <p className="negative" role="alert">A data inicial deve ser anterior ou igual à data final.</p>}
+        {(search || category || status || responsible || startDate || endDate) && <button type="button" className="link" onClick={() => { setSearch(""); setCategory(""); setStatus(""); setResponsible(""); setStartDate(""); setEndDate(""); }}>Limpar filtros</button>}
         <DataTable heads={["Data", "ID da compra", "Compra", "Loja", "Categoria", "Pagamento", "Parcelas", "Total", "Responsável", "Status", "Ações"]} rows={filtered.map((item) => {
           const installments = installmentsByExpense.get(item.id) || [];
           const paid = installments.filter((row) => row.pago).length;
-          const status = item.cancelada_em ? "Cancelada" : paid === installments.length && installments.length ? "Paga" : paid ? "Parcialmente paga" : installments.some((row) => installmentStatus(row) === "vencido") ? "Vencida" : "Pendente";
+          const status = expenseStatus(item);
           return <tr key={item.id}><td>{dateBR(item.data_compra)}</td><td>{item.numero_compra || "—"}</td><td><strong>{item.nome}</strong></td><td>{item.fornecedor || "—"}</td><td>{item.financeiro_categorias?.nome || "—"}</td><td>{paymentLabels[item.forma_pagamento]}</td><td>{paid}/{item.quantidade_parcelas}</td><td>{formatBRLCents(item.valor_total_centavos)}</td><td>{item.responsavel_empresa ? "RAVA" : item.responsavel_socio_id ? socios.find((partner) => partner.id === item.responsavel_socio_id)?.nome || "Sócio" : "Ambos"}</td><td><StatusBadge value={{ Paga: "pago", "Parcialmente paga": "parcial", Vencida: "vencido", Pendente: "pendente", Cancelada: "neutro" }[status]}>{status}</StatusBadge></td><td><div className="row-actions">{item.cancelada_em ? <button onClick={() => { edit(item); setEditingId(null); }}>Criar cópia</button> : <><button onClick={() => edit(item)}>Editar</button><button className="danger-text" onClick={() => cancelExpense(item)}>Cancelar compra</button></>}</div></td></tr>;
         })} empty="Nenhuma compra cadastrada." />
       </section>

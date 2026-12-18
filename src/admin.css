@@ -1226,6 +1226,7 @@ td {
 .finance-accounts-projections { margin-top: 24px; }
 .finance-filters input, .finance-filters select, .finance-filter-grid input, .finance-filter-grid select { min-width: 0; padding: 9px 10px; border: 1px solid var(--admin-line); background: white; }
 .finance-filter-grid { display: grid; grid-template-columns: repeat(5, minmax(120px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.finance-expense-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .finance-filter-grid label { display: grid; gap: 6px; color: #625e57; font-size: 11px; font-weight: 700; }
 .selection-bar { display: flex; align-items: center; gap: 10px; margin: 0 -22px; padding: 11px 22px; border-block: 1px solid var(--admin-line); background: #f6f0e8; }
 .selection-bar span { margin-right: auto; color: #777168; font-size: 12px; }
