@@ -1,4 +1,5 @@
 @import url("https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap");
+@import "./components/catalogo/shortcuts.css";
 
 :root {
   font-family: "DM Sans", Arial, sans-serif;
@@ -2194,7 +2195,15 @@ body { background: var(--admin-cream); }
 .app-shell { background: var(--admin-cream); }
 .sidebar { background: var(--admin-ink); border-right: 0; }
 .sidebar::after { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: var(--admin-gold); }
-.sidebar-brand { display: grid; gap: 2px; padding: 5px 8px 24px; border-bottom: 1px solid #ffffff1c; }
+.sidebar-brand { display: grid; gap: 6px; padding: 5px 0 12px; border-bottom: 1px solid #ffffff1c; }
+.sidebar-brand > img { margin-left: 8px; }
+.sidebar-brand .admin-quick-links { justify-content: center; gap: 4px; color: var(--admin-paper); }
+.admin-quick-links a { color: inherit; }
+.admin-quick-links :is(a, .catalog-pix-button):hover { background: #ffffff20; }
+.admin-quick-links :is(a, button):focus-visible { outline: 2px solid var(--admin-gold); outline-offset: 1px; }
+.admin-quick-links .catalog-pix-feedback { right: auto; left: 0; width: 184px; flex-wrap: wrap; }
+.admin-quick-links .catalog-pix-feedback button { margin-left: auto; }
+.admin-quick-links.mobile-quick-links { display: none; }
 .sidebar-brand img { width: 128px; height: 64px; object-fit: contain; filter: invert(1) grayscale(1) brightness(2.4); }
 .sidebar-brand small { color: var(--admin-gold); font-size: 10px; font-weight: 700; letter-spacing: .22em; text-transform: uppercase; }
 .nav-item { color: #f4efe8b8; }
@@ -2231,6 +2240,17 @@ input:focus, select:focus, textarea:focus { border-color: var(--admin-gold); box
 @media (max-width: 870px) {
   .mobile-menu { position: fixed; z-index: 25; top: 14px; left: 14px; width: 44px; height: 44px; display: grid; place-content: center; gap: 4px; border: 0; background: var(--admin-ink); box-shadow: 0 6px 24px #17171433; }
   .mobile-menu span { width: 20px; height: 2px; background: var(--admin-paper); }
+  .admin-quick-links.mobile-quick-links {
+    position: absolute;
+    z-index: 16;
+    top: 14px;
+    right: 14px;
+    display: flex;
+    gap: 4px;
+    border-radius: 10px;
+    background: var(--admin-ink);
+    color: var(--admin-paper);
+  }
   .sidebar { transform: translateX(-105%); transition: transform .25s ease; }
   .sidebar.open { transform: translateX(0); }
   .sidebar-scrim { position: fixed; z-index: 19; inset: 0; display: block; border: 0; background: #17171499; }

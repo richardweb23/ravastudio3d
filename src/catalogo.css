@@ -1,4 +1,5 @@
 @import url("https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap");
+@import "./components/catalogo/shortcuts.css";
 /* All page styles are scoped so importing the shared modal in Gestão does not reset it. */
 .catalog-site { position:relative;isolation:isolate;color:#171714;background:#f4efe8;min-height:100vh;font-family:"Instrument Sans",sans-serif; }
 .catalog-site::before { content:"";position:absolute;z-index:-1;inset:0 0 auto;height:clamp(420px,65vw,760px);pointer-events:none;background-image:linear-gradient(to bottom,rgba(248,241,230,.3),#f4efe8 96%),url('./assets/hero-vaso.png');background-size:100% 100%,300% auto;background-position:left top;background-repeat:no-repeat; }
@@ -11,17 +12,6 @@ body:has(.catalog-site) { margin:0; }
 .catalog-site :focus-visible,.catalog-dialog :focus-visible { outline:3px solid #956b41;outline-offset:4px; }
 .catalog-site-header { max-width:1280px;margin:auto;padding:12px 6%;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #d8d0c6;gap:24px; }
 .catalog-site-header img { display:block;width:96px;height:46px;object-fit:contain; }
-.catalog-social-links { display:flex;align-items:center;gap:6px; }
-.catalog-social-links a { display:grid;place-items:center;width:44px;height:44px;border-radius:50%;transition:background-color .2s ease; }
-.catalog-pix { position:relative;display:inline-flex; }
-.catalog-pix-button { display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:inherit;cursor:pointer; }
-.catalog-pix-button:hover { background:var(--brand-catalog-hover-bg, #f2e6da); }
-.catalog-pix-button svg { width:21px;height:21px; }
-.catalog-pix-feedback { position:absolute;z-index:20;top:calc(100% + 6px);right:0;display:flex;align-items:center;gap:8px;width:max-content;max-width:calc(100vw - 32px);padding:12px;border:1px solid #d2c5b7;border-radius:10px;background:#fffaf5;color:#29221c;box-shadow:0 8px 24px #0002;font-size:13px; }
-.catalog-pix-feedback input { width:125px;padding:5px;border:1px solid #cfc3b6;border-radius:5px;color:#29221c;background:#fff; }
-.catalog-pix-feedback button { border:0;background:transparent;color:#29221c;font-size:20px;cursor:pointer; }
-.catalog-social-links a:hover { background:#e9e1d7; }
-.catalog-social-links svg { display:block;width:22px;height:22px; }
 .catalog-hero { max-width:1280px;margin:auto;padding:24px 6% 20px;display:flex;align-items:baseline;justify-content:space-between;gap:12px 24px;flex-wrap:wrap; }
 .catalog-eyebrow { font-size:11px;letter-spacing:.13em;text-transform:uppercase;color:#75604c;font-weight:600; }
 .catalog-hero h1 { font-family:"Instrument Serif",serif;font-size:36px;font-weight:400;line-height:1.15;margin:0;letter-spacing:-.025em; }
