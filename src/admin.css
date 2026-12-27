@@ -2196,7 +2196,7 @@ body { background: var(--admin-cream); }
 .sidebar { background: var(--admin-ink); border-right: 0; }
 .sidebar::after { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: var(--admin-gold); }
 .sidebar-brand { display: grid; gap: 6px; padding: 5px 0 12px; border-bottom: 1px solid #ffffff1c; }
-.sidebar-brand > img { margin-left: 8px; }
+.sidebar-brand > img { justify-self: center; }
 .sidebar-brand .admin-quick-links { justify-content: center; gap: 4px; color: var(--admin-paper); }
 .admin-quick-links a { color: inherit; }
 .admin-quick-links :is(a, .catalog-pix-button):hover { background: #ffffff20; }
